@@ -352,7 +352,7 @@ def evaluate_authorization(
         reasons.append("Human-review state must be a verified boolean value.")
 
     if reasons:
-        status = "PENDING_EVIDENCE" if not evidence.reviewed_by_human else "REVIEW_REQUIRED"
+        status = "PENDING_EVIDENCE" if evidence.reviewed_by_human is not True else "REVIEW_REQUIRED"
         return AuthorizationDecision(status, tuple(dict.fromkeys(reasons)), normalized, False)
 
     return AuthorizationDecision(
