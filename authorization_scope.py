@@ -157,7 +157,7 @@ def evaluate_authorization(
 
     contains_non_domain = any(asset.asset_type != "domain" for asset in normalized)
     if relationship == "owner":
-        if not evidence.domain_control_verified:
+        if any(asset.asset_type == "domain" for asset in normalized) and not evidence.domain_control_verified:
             reasons.append("Verify control of each domain using DNS TXT or an HTTP challenge.")
         if contains_non_domain and not evidence.written_permission_reference:
             reasons.append("Domain control does not prove authority over IPs, apps, or cloud resources; written permission is required.")
