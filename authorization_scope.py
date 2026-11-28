@@ -1,16 +1,21 @@
 """Fail-closed authorization and scope policy for the Pentester department.
 
-This module does not verify DNS, store uploaded documents, authenticate users, or
-perform security testing. It evaluates evidence metadata supplied by a trusted
-application layer. DNS/HTTP proof establishes control of a domain only; it is not
-proof of legal authority over related hosting, IP ranges, cloud accounts, or apps.
+This module provides pure policy and DNS challenge primitives. It does not
+perform DNS lookups, persist challenges, authenticate users, or perform security
+testing. A trusted backend must store only the challenge hash and expiry, resolve
+the TXT record, enforce one-time use, and bind evidence to an authenticated tenant.
+DNS/HTTP proof establishes domain control only; it is not proof of legal authority
+over related hosting, IP ranges, cloud accounts, or apps.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
 import ipaddress
 import re
+import secrets
 from typing import Iterable
 from urllib.parse import urlsplit
 
@@ -24,6 +29,7 @@ FORBIDDEN_ACTIVE_METHODS = frozenset({
 RELATIONSHIPS = frozenset({"owner", "company_authorized", "third_party"})
 ASSET_TYPES = frozenset({"domain", "ip_address", "mobile_app", "cloud_resource"})
 APP_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,199}$")
+DNS_CHALLENGE_PREFIX = "ai-command-center-verification="
 
 
 class ScopeValidationError(ValueError):
@@ -84,6 +90,95 @@ class ScopeAsset:
         if len(raw) > 300 or any(ch.isspace() for ch in raw):
             raise ScopeValidationError("Enter one exact cloud resource identifier.")
         return ScopeAsset(kind, raw)
+
+
+@dataclass(frozen=True)
+class DNSChallenge:
+    """Challenge returned to the customer; never log or persist record_value."""
+
+    domain: str
+    record_name: str
+    record_value: str = field(repr=False)
+    token_hash: str
+    expires_at: datetime
+
+    def storage_record(self) -> dict:
+        """Safe persistence shape: deliberately excludes the plaintext TXT value."""
+        return {
+            "domain": self.domain,
+            "record_name": self.record_name,
+            "token_hash": self.token_hash,
+            "expires_at": self.expires_at.isoformat(),
+        }
+
+
+def create_dns_challenge(
+    domain: str,
+    *,
+    now: datetime | None = None,
+    ttl_minutes: int = 15,
+) -> DNSChallenge:
+    """Create a random DNS TXT challenge. DNS resolution is performed elsewhere."""
+    normalized = ScopeAsset("domain", domain).normalized().identifier
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("Challenge creation time must include a timezone.")
+    if isinstance(ttl_minutes, bool) or not isinstance(ttl_minutes, int) or not 1 <= ttl_minutes <= 1440:
+        raise ValueError("Challenge TTL must be between 1 and 1440 minutes.")
+
+    token = secrets.token_urlsafe(32)
+    record_value = DNS_CHALLENGE_PREFIX + token
+    token_hash = hashlib.sha256(record_value.encode("utf-8")).hexdigest()
+    return DNSChallenge(
+        domain=normalized,
+        record_name=f"_ai-command-center-challenge.{normalized}",
+        record_value=record_value,
+        token_hash=token_hash,
+        expires_at=current.astimezone(timezone.utc) + timedelta(minutes=ttl_minutes),
+    )
+
+
+def verify_dns_challenge(
+    challenge: DNSChallenge,
+    domain: str,
+    observed_txt_records: Iterable[str],
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Verify exact TXT content for the same domain before expiry.
+
+    The caller must obtain TXT values through a trusted DNS resolver, bind the
+    challenge to the authenticated tenant, and atomically consume it on success.
+    """
+    if not isinstance(challenge, DNSChallenge):
+        return False
+    try:
+        normalized = ScopeAsset("domain", domain).normalized().identifier
+    except ScopeValidationError:
+        return False
+    if not hmac.compare_digest(normalized, challenge.domain):
+        return False
+
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        return False
+    if challenge.expires_at.tzinfo is None or challenge.expires_at.utcoffset() is None:
+        return False
+    if challenge.expires_at <= current.astimezone(timezone.utc):
+        return False
+    if challenge.record_name != f"_ai-command-center-challenge.{challenge.domain}":
+        return False
+    if not isinstance(observed_txt_records, (list, tuple, set, frozenset)):
+        return False
+
+    for raw_record in observed_txt_records:
+        if not isinstance(raw_record, str):
+            continue
+        candidate = raw_record.strip().strip('"')
+        candidate_hash = hashlib.sha256(candidate.encode("utf-8")).hexdigest()
+        if hmac.compare_digest(candidate_hash, challenge.token_hash):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
