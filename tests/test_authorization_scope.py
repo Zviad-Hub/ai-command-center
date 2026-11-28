@@ -91,7 +91,7 @@ class AuthorizationScopeTests(unittest.TestCase):
             validate_scope([ScopeAsset("domain", "*.example.ge")], ["passive_document_review"])
 
     def test_invalid_or_ambiguous_domain_is_rejected(self):
-        for value in ("example", "https://user:pass@example.ge", "example.ge:8443"):
+        for value in ("example", "https://user:pass@example.ge", "example.ge:8443", "https://example.ge:bad"):
             with self.subTest(value=value), self.assertRaises(ScopeValidationError):
                 validate_scope([ScopeAsset("domain", value)], ["configuration_review"])
 
@@ -247,6 +247,18 @@ class AuthorizationScopeTests(unittest.TestCase):
             )
             self.assertEqual(decision.status, expected)
             self.assertFalse(decision.passive_review_allowed)
+
+
+    def test_naive_authorization_evaluation_time_fails_closed(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("domain", "example.ge")],
+            ["source_code_review"],
+            AuthorizationEvidence("owner", True, verified_domains=("example.ge",), reviewed_by_human=True),
+            now=datetime(2026, 11, 29, 10, 0),
+        )
+        self.assertEqual(decision.status, "REVIEW_REQUIRED")
+        self.assertFalse(decision.passive_review_allowed)
+        self.assertTrue(any("evaluation time" in reason for reason in decision.reasons))
 
     def test_active_testing_is_never_available(self):
         self.assertFalse(active_testing_is_available())
