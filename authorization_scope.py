@@ -159,13 +159,19 @@ def evaluate_authorization(
     if relationship == "owner":
         if not evidence.domain_control_verified:
             reasons.append("Verify control of each domain using DNS TXT or an HTTP challenge.")
-        if contains_non_domain:
+        if contains_non_domain and not evidence.written_permission_reference:
             reasons.append("Domain control does not prove authority over IPs, apps, or cloud resources; written permission is required.")
     elif relationship == "company_authorized":
         if not (evidence.written_permission_reference or evidence.organization_admin_approved):
             reasons.append("Company authorization or approval by an organization administrator is required.")
-        if any(asset.asset_type == "domain" for asset in normalized) and not evidence.domain_control_verified:
-            reasons.append("Verify control of each in-scope domain or provide an administrator-approved asset record.")
+        if any(asset.asset_type == "domain" for asset in normalized) and not (
+            evidence.domain_control_verified or evidence.organization_admin_approved
+        ):
+            reasons.append("Verify control of each in-scope domain or obtain administrator approval for the asset record.")
+        if contains_non_domain and not (
+            evidence.written_permission_reference or evidence.organization_admin_approved
+        ):
+            reasons.append("Written permission or administrator approval is required for IPs, apps, and cloud resources.")
     elif relationship == "third_party":
         if not evidence.written_permission_reference:
             reasons.append("Written permission from the asset owner is required.")
