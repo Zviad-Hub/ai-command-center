@@ -57,7 +57,11 @@ class ScopeAsset:
                 parsed = urlsplit(candidate)
                 if parsed.scheme not in {"http", "https"} or not parsed.hostname:
                     raise ScopeValidationError("Use a valid HTTP(S) domain URL.")
-                if parsed.username or parsed.password or parsed.port:
+                try:
+                    parsed_port = parsed.port
+                except ValueError as exc:
+                    raise ScopeValidationError("Invalid port in domain URL.") from exc
+                if parsed.username or parsed.password or parsed_port is not None:
                     raise ScopeValidationError("Credentials and custom ports are not valid domain scope.")
                 if parsed.query or parsed.fragment:
                     raise ScopeValidationError("Query strings and fragments are not valid asset identifiers.")
@@ -185,12 +189,35 @@ def verify_dns_challenge(
 class AuthorizationEvidence:
     relationship: str
     user_attested: bool
-    domain_control_verified: bool = False
+    verified_domains: tuple[str, ...] = ()
     written_permission_reference: str | None = None
-    organization_admin_approved: bool = False
+    written_permission_assets: tuple[ScopeAsset, ...] = ()
+    organization_admin_approved_assets: tuple[ScopeAsset, ...] = ()
     reviewed_by_human: bool = False
     revoked: bool = False
     expires_at: datetime | None = None
+
+
+def _normalized_evidence_asset_keys(
+    raw_assets: Iterable[ScopeAsset],
+    evidence_label: str,
+    reasons: list[str],
+) -> set[tuple[str, str]]:
+    if not isinstance(raw_assets, (tuple, list, set, frozenset)):
+        reasons.append(f"{evidence_label} must list exact assets.")
+        return set()
+    keys = set()
+    for raw_asset in raw_assets:
+        if not isinstance(raw_asset, ScopeAsset):
+            reasons.append(f"{evidence_label} contains an invalid asset record.")
+            continue
+        try:
+            normalized = raw_asset.normalized()
+        except ScopeValidationError:
+            reasons.append(f"{evidence_label} contains an invalid asset identifier.")
+            continue
+        keys.add((normalized.asset_type, normalized.identifier))
+    return keys
 
 
 @dataclass(frozen=True)
@@ -230,7 +257,7 @@ def evaluate_authorization(
     *,
     now: datetime | None = None,
 ) -> AuthorizationDecision:
-    """Evaluate readiness for human review; never grants active-testing permission."""
+    """Evaluate exact per-asset evidence; never grants active-testing permission."""
     normalized, _methods = validate_scope(assets, requested_methods)
     reasons: list[str] = []
     relationship = str(evidence.relationship or "").strip().lower()
@@ -243,33 +270,69 @@ def evaluate_authorization(
         reasons.append("The user must explicitly attest that they are authorized to request this review.")
 
     current = now or datetime.now(timezone.utc)
+    current_is_aware = current.tzinfo is not None and current.utcoffset() is not None
+    if not current_is_aware:
+        reasons.append("Authorization evaluation time must include a timezone.")
     if evidence.expires_at is not None:
         expiry = evidence.expires_at
-        if expiry.tzinfo is None:
+        if expiry.tzinfo is None or expiry.utcoffset() is None:
             reasons.append("Authorization expiry must include a timezone.")
-        elif expiry <= current:
+        elif current_is_aware and expiry <= current:
             return AuthorizationDecision("EXPIRED", ("Authorization evidence has expired.",), normalized, False)
 
-    contains_non_domain = any(asset.asset_type != "domain" for asset in normalized)
+    verified_domains: set[str] = set()
+    if not isinstance(evidence.verified_domains, (tuple, list, set, frozenset)):
+        reasons.append("Verified domains must be listed individually.")
+    else:
+        for raw_domain in evidence.verified_domains:
+            try:
+                verified_domains.add(ScopeAsset("domain", raw_domain).normalized().identifier)
+            except ScopeValidationError:
+                reasons.append("Domain verification evidence contains an invalid domain.")
+
+    permission_keys = _normalized_evidence_asset_keys(
+        evidence.written_permission_assets, "Written permission evidence", reasons
+    )
+    admin_approved_keys = _normalized_evidence_asset_keys(
+        evidence.organization_admin_approved_assets, "Organization-admin approval", reasons
+    )
+    has_written_reference = bool(str(evidence.written_permission_reference or "").strip())
+
     if relationship == "owner":
-        if any(asset.asset_type == "domain" for asset in normalized) and not evidence.domain_control_verified:
-            reasons.append("Verify control of each domain using DNS TXT or an HTTP challenge.")
-        if contains_non_domain and not evidence.written_permission_reference:
-            reasons.append("Domain control does not prove authority over IPs, apps, or cloud resources; written permission is required.")
+        for asset in normalized:
+            key = (asset.asset_type, asset.identifier)
+            if asset.asset_type == "domain":
+                if asset.identifier not in verified_domains:
+                    reasons.append(
+                        f"Domain control has not been verified for this exact asset: {asset.identifier}. Use DNS TXT or an HTTP challenge."
+                    )
+            elif not (has_written_reference and key in permission_keys):
+                reasons.append(
+                    f"Written permission must explicitly cover this exact {asset.asset_type.replace('_', ' ')} asset: {asset.identifier}."
+                )
+
     elif relationship == "company_authorized":
-        if not (evidence.written_permission_reference or evidence.organization_admin_approved):
+        if not has_written_reference and not admin_approved_keys:
             reasons.append("Company authorization or approval by an organization administrator is required.")
-        if any(asset.asset_type == "domain" for asset in normalized) and not (
-            evidence.domain_control_verified or evidence.organization_admin_approved
-        ):
-            reasons.append("Verify control of each in-scope domain or obtain administrator approval for the asset record.")
-        if contains_non_domain and not (
-            evidence.written_permission_reference or evidence.organization_admin_approved
-        ):
-            reasons.append("Written permission or administrator approval is required for IPs, apps, and cloud resources.")
+        for asset in normalized:
+            key = (asset.asset_type, asset.identifier)
+            covered_by_written_permission = has_written_reference and key in permission_keys
+            covered_by_admin_approval = key in admin_approved_keys
+            if not (covered_by_written_permission or covered_by_admin_approval):
+                reasons.append(
+                    f"Company permission or administrator approval must explicitly cover this exact asset: {asset.identifier}."
+                )
+
     elif relationship == "third_party":
-        if not evidence.written_permission_reference:
+        if not has_written_reference:
             reasons.append("Written permission from the asset owner is required.")
+        for asset in normalized:
+            key = (asset.asset_type, asset.identifier)
+            if not (has_written_reference and key in permission_keys):
+                reasons.append(
+                    f"Written owner permission must explicitly cover this exact asset: {asset.identifier}."
+                )
+
     else:
         reasons.append("A recognized authorization relationship is required.")
 
@@ -282,7 +345,7 @@ def evaluate_authorization(
 
     return AuthorizationDecision(
         "READY_FOR_PASSIVE_REVIEW",
-        ("Evidence metadata is complete; this is not legal certification or approval for active testing.",),
+        ("Evidence covers every exact asset and passed human review; this is not legal certification or approval for active testing.",),
         normalized, True, False,
     )
 

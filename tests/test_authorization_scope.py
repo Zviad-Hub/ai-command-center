@@ -91,7 +91,7 @@ class AuthorizationScopeTests(unittest.TestCase):
             validate_scope([ScopeAsset("domain", "*.example.ge")], ["passive_document_review"])
 
     def test_invalid_or_ambiguous_domain_is_rejected(self):
-        for value in ("example", "https://user:pass@example.ge", "example.ge:8443"):
+        for value in ("example", "https://user:pass@example.ge", "example.ge:8443", "https://example.ge:bad"):
             with self.subTest(value=value), self.assertRaises(ScopeValidationError):
                 validate_scope([ScopeAsset("domain", value)], ["configuration_review"])
 
@@ -107,7 +107,7 @@ class AuthorizationScopeTests(unittest.TestCase):
     def test_domain_control_alone_is_not_legal_authorization(self):
         decision = evaluate_authorization(
             [ScopeAsset("domain", "example.ge")], ["source_code_review"],
-            AuthorizationEvidence("owner", True, domain_control_verified=True),
+            AuthorizationEvidence("owner", True, verified_domains=("example.ge",)),
         )
         self.assertEqual(decision.status, "PENDING_EVIDENCE")
         self.assertTrue(any("Human scope" in reason for reason in decision.reasons))
@@ -116,7 +116,7 @@ class AuthorizationScopeTests(unittest.TestCase):
         decision = evaluate_authorization(
             [ScopeAsset("domain", "example.ge")],
             ["source_code_review", "configuration_review"],
-            AuthorizationEvidence("owner", True, domain_control_verified=True, reviewed_by_human=True),
+            AuthorizationEvidence("owner", True, verified_domains=("example.ge",), reviewed_by_human=True),
         )
         self.assertEqual(decision.status, "READY_FOR_PASSIVE_REVIEW")
         self.assertTrue(decision.passive_review_allowed)
@@ -125,6 +125,7 @@ class AuthorizationScopeTests(unittest.TestCase):
     def test_third_party_requires_written_permission_and_human_review(self):
         evidence = AuthorizationEvidence(
             "third_party", True, written_permission_reference="permission-record-123",
+            written_permission_assets=(ScopeAsset("domain", "client.example"),),
             reviewed_by_human=True,
         )
         decision = evaluate_authorization(
@@ -136,7 +137,7 @@ class AuthorizationScopeTests(unittest.TestCase):
         decision = evaluate_authorization(
             [ScopeAsset("domain", "company.example")], ["configuration_review"],
             AuthorizationEvidence(
-                "company_authorized", True, domain_control_verified=True, reviewed_by_human=True
+                "company_authorized", True, verified_domains=("company.example",), reviewed_by_human=True
             ),
         )
         self.assertEqual(decision.status, "REVIEW_REQUIRED")
@@ -145,10 +146,85 @@ class AuthorizationScopeTests(unittest.TestCase):
     def test_non_domain_assets_need_written_permission_for_owner_claim(self):
         decision = evaluate_authorization(
             [ScopeAsset("ip_address", "192.0.2.10")], ["passive_document_review"],
-            AuthorizationEvidence("owner", True, domain_control_verified=True, reviewed_by_human=True),
+            AuthorizationEvidence("owner", True, reviewed_by_human=True),
         )
         self.assertEqual(decision.status, "REVIEW_REQUIRED")
-        self.assertTrue(any("IP" in reason for reason in decision.reasons))
+        self.assertTrue(any("ip address" in reason for reason in decision.reasons))
+
+
+    def test_owner_must_verify_each_exact_domain(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("domain", "one.example"), ScopeAsset("domain", "two.example")],
+            ["source_code_review"],
+            AuthorizationEvidence(
+                "owner", True, verified_domains=("one.example",), reviewed_by_human=True
+            ),
+        )
+        self.assertEqual(decision.status, "REVIEW_REQUIRED")
+        self.assertTrue(any("two.example" in reason for reason in decision.reasons))
+
+    def test_one_written_permission_reference_does_not_cover_unlisted_assets(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("domain", "one.example"), ScopeAsset("domain", "two.example")],
+            ["passive_document_review"],
+            AuthorizationEvidence(
+                "third_party", True, written_permission_reference="permission-record-123",
+                written_permission_assets=(ScopeAsset("domain", "one.example"),),
+                reviewed_by_human=True,
+            ),
+        )
+        self.assertEqual(decision.status, "REVIEW_REQUIRED")
+        self.assertTrue(any("two.example" in reason for reason in decision.reasons))
+
+    def test_company_admin_approval_is_bound_to_exact_asset(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("domain", "requested.example")],
+            ["configuration_review"],
+            AuthorizationEvidence(
+                "company_authorized", True,
+                organization_admin_approved_assets=(ScopeAsset("domain", "other.example"),),
+                reviewed_by_human=True,
+            ),
+        )
+        self.assertEqual(decision.status, "REVIEW_REQUIRED")
+        self.assertTrue(any("requested.example" in reason for reason in decision.reasons))
+
+    def test_company_admin_approval_for_exact_asset_passes(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("domain", "company.example")],
+            ["configuration_review"],
+            AuthorizationEvidence(
+                "company_authorized", True,
+                organization_admin_approved_assets=(ScopeAsset("domain", "company.example"),),
+                reviewed_by_human=True,
+            ),
+        )
+        self.assertEqual(decision.status, "READY_FOR_PASSIVE_REVIEW")
+
+    def test_owner_ip_permission_must_name_exact_ip(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("ip_address", "192.0.2.10")],
+            ["passive_document_review"],
+            AuthorizationEvidence(
+                "owner", True, written_permission_reference="signed-record",
+                written_permission_assets=(ScopeAsset("ip_address", "192.0.2.11"),),
+                reviewed_by_human=True,
+            ),
+        )
+        self.assertEqual(decision.status, "REVIEW_REQUIRED")
+        self.assertTrue(any("192.0.2.10" in reason for reason in decision.reasons))
+
+    def test_owner_ip_with_exact_written_permission_passes(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("ip_address", "192.0.2.10")],
+            ["passive_document_review"],
+            AuthorizationEvidence(
+                "owner", True, written_permission_reference="signed-record",
+                written_permission_assets=(ScopeAsset("ip_address", "192.0.2.10"),),
+                reviewed_by_human=True,
+            ),
+        )
+        self.assertEqual(decision.status, "READY_FOR_PASSIVE_REVIEW")
 
     def test_active_methods_are_rejected(self):
         with self.assertRaises(ScopeValidationError):
@@ -160,7 +236,8 @@ class AuthorizationScopeTests(unittest.TestCase):
 
     def test_expired_and_revoked_authorizations_fail_closed(self):
         expired = AuthorizationEvidence(
-            "third_party", True, written_permission_reference="record", reviewed_by_human=True,
+            "third_party", True, written_permission_reference="record",
+            written_permission_assets=(ScopeAsset("domain", "example.ge"),), reviewed_by_human=True,
             expires_at=datetime.now(timezone.utc) - timedelta(days=1),
         )
         revoked = AuthorizationEvidence("third_party", True, revoked=True)
@@ -170,6 +247,18 @@ class AuthorizationScopeTests(unittest.TestCase):
             )
             self.assertEqual(decision.status, expected)
             self.assertFalse(decision.passive_review_allowed)
+
+
+    def test_naive_authorization_evaluation_time_fails_closed(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("domain", "example.ge")],
+            ["source_code_review"],
+            AuthorizationEvidence("owner", True, verified_domains=("example.ge",), reviewed_by_human=True),
+            now=datetime(2026, 11, 29, 10, 0),
+        )
+        self.assertEqual(decision.status, "REVIEW_REQUIRED")
+        self.assertFalse(decision.passive_review_allowed)
+        self.assertTrue(any("evaluation time" in reason for reason in decision.reasons))
 
     def test_active_testing_is_never_available(self):
         self.assertFalse(active_testing_is_available())
