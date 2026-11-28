@@ -260,6 +260,47 @@ class AuthorizationScopeTests(unittest.TestCase):
         self.assertFalse(decision.passive_review_allowed)
         self.assertTrue(any("evaluation time" in reason for reason in decision.reasons))
 
+
+    def test_string_attestation_cannot_be_treated_as_boolean_consent(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("domain", "example.ge")],
+            ["source_code_review"],
+            AuthorizationEvidence(
+                "owner", "false", verified_domains=("example.ge",), reviewed_by_human=True
+            ),
+        )
+        self.assertEqual(decision.status, "REVIEW_REQUIRED")
+        self.assertFalse(decision.passive_review_allowed)
+        self.assertTrue(any("attestation must be a verified boolean" in reason for reason in decision.reasons))
+
+    def test_string_human_review_cannot_be_treated_as_approval(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("domain", "example.ge")],
+            ["source_code_review"],
+            AuthorizationEvidence(
+                "owner", True, verified_domains=("example.ge",), reviewed_by_human="true"
+            ),
+        )
+        self.assertEqual(decision.status, "PENDING_EVIDENCE")
+        self.assertFalse(decision.passive_review_allowed)
+        self.assertTrue(any("Human scope" in reason for reason in decision.reasons))
+
+    def test_malformed_expiry_and_revocation_types_fail_closed(self):
+        malformed_expiry = AuthorizationEvidence(
+            "owner", True, verified_domains=("example.ge",), reviewed_by_human=True,
+            expires_at="tomorrow",
+        )
+        malformed_revocation = AuthorizationEvidence(
+            "owner", True, verified_domains=("example.ge",), reviewed_by_human=True,
+            revoked="false",
+        )
+        for evidence in (malformed_expiry, malformed_revocation):
+            decision = evaluate_authorization(
+                [ScopeAsset("domain", "example.ge")], ["source_code_review"], evidence
+            )
+            self.assertEqual(decision.status, "REVIEW_REQUIRED")
+            self.assertFalse(decision.passive_review_allowed)
+
     def test_active_testing_is_never_available(self):
         self.assertFalse(active_testing_is_available())
 
