@@ -262,20 +262,30 @@ def evaluate_authorization(
     reasons: list[str] = []
     relationship = str(evidence.relationship or "").strip().lower()
 
-    if evidence.revoked:
+    if evidence.revoked is True:
         return AuthorizationDecision("REVOKED", ("Authorization has been revoked.",), normalized, False)
+    if not isinstance(evidence.revoked, bool):
+        reasons.append("Revocation state must be a verified boolean value.")
     if relationship not in RELATIONSHIPS:
         reasons.append("The user's relationship to the asset is not specified.")
-    if not evidence.user_attested:
+    if evidence.user_attested is not True:
         reasons.append("The user must explicitly attest that they are authorized to request this review.")
+    if evidence.user_attested not in (True, False) or not isinstance(evidence.user_attested, bool):
+        reasons.append("User attestation must be a verified boolean value.")
 
     current = now or datetime.now(timezone.utc)
-    current_is_aware = current.tzinfo is not None and current.utcoffset() is not None
+    current_is_aware = (
+        isinstance(current, datetime)
+        and current.tzinfo is not None
+        and current.utcoffset() is not None
+    )
     if not current_is_aware:
-        reasons.append("Authorization evaluation time must include a timezone.")
+        reasons.append("Authorization evaluation time must be a timezone-aware datetime.")
     if evidence.expires_at is not None:
         expiry = evidence.expires_at
-        if expiry.tzinfo is None or expiry.utcoffset() is None:
+        if not isinstance(expiry, datetime):
+            reasons.append("Authorization expiry must be a timezone-aware datetime.")
+        elif expiry.tzinfo is None or expiry.utcoffset() is None:
             reasons.append("Authorization expiry must include a timezone.")
         elif current_is_aware and expiry <= current:
             return AuthorizationDecision("EXPIRED", ("Authorization evidence has expired.",), normalized, False)
@@ -336,11 +346,13 @@ def evaluate_authorization(
     else:
         reasons.append("A recognized authorization relationship is required.")
 
-    if not evidence.reviewed_by_human:
+    if evidence.reviewed_by_human is not True:
         reasons.append("Human scope and authorization review is pending.")
+    if evidence.reviewed_by_human not in (True, False) or not isinstance(evidence.reviewed_by_human, bool):
+        reasons.append("Human-review state must be a verified boolean value.")
 
     if reasons:
-        status = "PENDING_EVIDENCE" if not evidence.reviewed_by_human else "REVIEW_REQUIRED"
+        status = "PENDING_EVIDENCE" if evidence.reviewed_by_human is not True else "REVIEW_REQUIRED"
         return AuthorizationDecision(status, tuple(dict.fromkeys(reasons)), normalized, False)
 
     return AuthorizationDecision(
