@@ -304,11 +304,11 @@ def evaluate_authorization(
             if asset.asset_type == "domain":
                 if asset.identifier not in verified_domains:
                     reasons.append(
-                        f"Domain control has not been verified for this exact asset: {asset.identifier}."
+                        f"Domain control has not been verified for this exact asset: {asset.identifier}. Use DNS TXT or an HTTP challenge."
                     )
             elif not (has_written_reference and key in permission_keys):
                 reasons.append(
-                    f"Written permission must explicitly cover this exact {asset.asset_type} asset: {asset.identifier}."
+                    f"Written permission must explicitly cover this exact {asset.asset_type.replace('_', ' ')} asset: {asset.identifier}."
                 )
 
     elif relationship == "company_authorized":
