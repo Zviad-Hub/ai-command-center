@@ -149,7 +149,7 @@ class AuthorizationScopeTests(unittest.TestCase):
             AuthorizationEvidence("owner", True, reviewed_by_human=True),
         )
         self.assertEqual(decision.status, "REVIEW_REQUIRED")
-        self.assertTrue(any("IP" in reason for reason in decision.reasons))
+        self.assertTrue(any("ip address" in reason for reason in decision.reasons))
 
 
     def test_owner_must_verify_each_exact_domain(self):
