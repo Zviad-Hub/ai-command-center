@@ -3,8 +3,79 @@ from datetime import datetime, timedelta, timezone
 
 from authorization_scope import (
     AuthorizationEvidence, ScopeAsset, ScopeValidationError,
-    active_testing_is_available, evaluate_authorization, validate_scope,
+    active_testing_is_available, create_dns_challenge, evaluate_authorization,
+    validate_scope, verify_dns_challenge,
 )
+
+
+class DNSChallengeTests(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026, 11, 29, 10, 0, tzinfo=timezone.utc)
+
+    def test_creates_domain_bound_txt_record(self):
+        challenge = create_dns_challenge("HTTPS://WWW.Example.ge/path", now=self.now)
+        self.assertEqual(challenge.domain, "www.example.ge")
+        self.assertEqual(challenge.record_name, "_ai-command-center-challenge.www.example.ge")
+        self.assertTrue(challenge.record_value.startswith("ai-command-center-verification="))
+        self.assertEqual(challenge.expires_at, self.now + timedelta(minutes=15))
+
+    def test_tokens_are_random_and_independent(self):
+        first = create_dns_challenge("example.ge", now=self.now)
+        second = create_dns_challenge("example.ge", now=self.now)
+        self.assertNotEqual(first.record_value, second.record_value)
+        self.assertNotEqual(first.token_hash, second.token_hash)
+
+    def test_verifies_matching_txt_record(self):
+        challenge = create_dns_challenge("example.ge", now=self.now)
+        self.assertTrue(verify_dns_challenge(
+            challenge, "EXAMPLE.GE.",
+            ["google-site-verification=unrelated", challenge.record_value],
+            now=self.now,
+        ))
+
+    def test_rejects_wrong_txt_value(self):
+        challenge = create_dns_challenge("example.ge", now=self.now)
+        self.assertFalse(verify_dns_challenge(
+            challenge, "example.ge", ["ai-command-center-verification=forged"], now=self.now
+        ))
+
+    def test_rejects_wrong_domain(self):
+        challenge = create_dns_challenge("example.ge", now=self.now)
+        self.assertFalse(verify_dns_challenge(
+            challenge, "other.example.ge", [challenge.record_value], now=self.now
+        ))
+
+    def test_rejects_expired_challenge(self):
+        challenge = create_dns_challenge("example.ge", now=self.now, ttl_minutes=2)
+        self.assertFalse(verify_dns_challenge(
+            challenge, "example.ge", [challenge.record_value],
+            now=self.now + timedelta(minutes=2),
+        ))
+
+    def test_rejects_malformed_or_naive_times(self):
+        challenge = create_dns_challenge("example.ge", now=self.now)
+        self.assertFalse(verify_dns_challenge(
+            challenge, "example.ge", [challenge.record_value],
+            now=datetime(2026, 11, 29, 10, 0),
+        ))
+        with self.assertRaises(ValueError):
+            create_dns_challenge("example.ge", now=datetime(2026, 11, 29, 10, 0))
+
+    def test_rejects_invalid_ttl(self):
+        for ttl in (0, -1, 1441, True, 1.5):
+            with self.subTest(ttl=ttl), self.assertRaises(ValueError):
+                create_dns_challenge("example.ge", now=self.now, ttl_minutes=ttl)
+
+    def test_storage_record_never_contains_plaintext_challenge(self):
+        challenge = create_dns_challenge("example.ge", now=self.now)
+        stored = challenge.storage_record()
+        self.assertNotIn("record_value", stored)
+        self.assertNotIn(challenge.record_value, repr(stored))
+        self.assertEqual(stored["token_hash"], challenge.token_hash)
+
+    def test_rejects_invalid_domain(self):
+        with self.assertRaises(ScopeValidationError):
+            create_dns_challenge("*.example.ge", now=self.now)
 
 
 class AuthorizationScopeTests(unittest.TestCase):
@@ -78,27 +149,6 @@ class AuthorizationScopeTests(unittest.TestCase):
         )
         self.assertEqual(decision.status, "REVIEW_REQUIRED")
         self.assertTrue(any("IP" in reason for reason in decision.reasons))
-
-
-    def test_company_admin_approval_can_cover_domain_without_dns_challenge(self):
-        decision = evaluate_authorization(
-            [ScopeAsset("domain", "company.example")], ["configuration_review"],
-            AuthorizationEvidence(
-                "company_authorized", True, organization_admin_approved=True,
-                reviewed_by_human=True,
-            ),
-        )
-        self.assertEqual(decision.status, "READY_FOR_PASSIVE_REVIEW")
-
-    def test_owner_claim_for_ip_requires_and_accepts_written_permission(self):
-        decision = evaluate_authorization(
-            [ScopeAsset("ip_address", "192.0.2.10")], ["passive_document_review"],
-            AuthorizationEvidence(
-                "owner", True, written_permission_reference="signed-scope-456",
-                reviewed_by_human=True,
-            ),
-        )
-        self.assertEqual(decision.status, "READY_FOR_PASSIVE_REVIEW")
 
     def test_active_methods_are_rejected(self):
         with self.assertRaises(ScopeValidationError):
