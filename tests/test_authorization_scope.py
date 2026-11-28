@@ -79,6 +79,27 @@ class AuthorizationScopeTests(unittest.TestCase):
         self.assertEqual(decision.status, "REVIEW_REQUIRED")
         self.assertTrue(any("IP" in reason for reason in decision.reasons))
 
+
+    def test_company_admin_approval_can_cover_domain_without_dns_challenge(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("domain", "company.example")], ["configuration_review"],
+            AuthorizationEvidence(
+                "company_authorized", True, organization_admin_approved=True,
+                reviewed_by_human=True,
+            ),
+        )
+        self.assertEqual(decision.status, "READY_FOR_PASSIVE_REVIEW")
+
+    def test_owner_claim_for_ip_requires_and_accepts_written_permission(self):
+        decision = evaluate_authorization(
+            [ScopeAsset("ip_address", "192.0.2.10")], ["passive_document_review"],
+            AuthorizationEvidence(
+                "owner", True, written_permission_reference="signed-scope-456",
+                reviewed_by_human=True,
+            ),
+        )
+        self.assertEqual(decision.status, "READY_FOR_PASSIVE_REVIEW")
+
     def test_active_methods_are_rejected(self):
         with self.assertRaises(ScopeValidationError):
             validate_scope([ScopeAsset("domain", "example.ge")], ["port_scanning"])
