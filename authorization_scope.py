@@ -57,7 +57,11 @@ class ScopeAsset:
                 parsed = urlsplit(candidate)
                 if parsed.scheme not in {"http", "https"} or not parsed.hostname:
                     raise ScopeValidationError("Use a valid HTTP(S) domain URL.")
-                if parsed.username or parsed.password or parsed.port:
+                try:
+                    parsed_port = parsed.port
+                except ValueError as exc:
+                    raise ScopeValidationError("Invalid port in domain URL.") from exc
+                if parsed.username or parsed.password or parsed_port is not None:
                     raise ScopeValidationError("Credentials and custom ports are not valid domain scope.")
                 if parsed.query or parsed.fragment:
                     raise ScopeValidationError("Query strings and fragments are not valid asset identifiers.")
@@ -266,11 +270,14 @@ def evaluate_authorization(
         reasons.append("The user must explicitly attest that they are authorized to request this review.")
 
     current = now or datetime.now(timezone.utc)
+    current_is_aware = current.tzinfo is not None and current.utcoffset() is not None
+    if not current_is_aware:
+        reasons.append("Authorization evaluation time must include a timezone.")
     if evidence.expires_at is not None:
         expiry = evidence.expires_at
         if expiry.tzinfo is None or expiry.utcoffset() is None:
             reasons.append("Authorization expiry must include a timezone.")
-        elif expiry <= current:
+        elif current_is_aware and expiry <= current:
             return AuthorizationDecision("EXPIRED", ("Authorization evidence has expired.",), normalized, False)
 
     verified_domains: set[str] = set()
