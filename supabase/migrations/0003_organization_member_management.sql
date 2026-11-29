@@ -27,7 +27,8 @@ begin
     from public.organization_memberships as membership
     where membership.organization_id = target_organization_id
       and membership.user_id = caller_id
-      and membership.status = 'active';
+      and membership.status = 'active'
+    for update;
 
     if caller_role is distinct from 'owner' then
         raise exception 'only the organization owner may change member roles'
@@ -84,7 +85,8 @@ begin
     from public.organization_memberships as membership
     where membership.organization_id = target_organization_id
       and membership.user_id = caller_id
-      and membership.status = 'active';
+      and membership.status = 'active'
+    for update;
 
     if caller_role is null or caller_role not in ('owner', 'admin') then
         raise exception 'organization administrator permission required'
