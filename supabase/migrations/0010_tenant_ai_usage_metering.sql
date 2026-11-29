@@ -46,9 +46,6 @@ declare
     inserted_count integer := 0;
     event_count integer := 0;
 begin
-    if coalesce(auth.role(), '') <> 'service_role' then
-        raise exception 'service role required' using errcode = '42501';
-    end if;
     if p_organization_id is null or p_task_id is null
        or p_events is null or jsonb_typeof(p_events) <> 'array'
        or pg_column_size(p_events) > 1048576 then
