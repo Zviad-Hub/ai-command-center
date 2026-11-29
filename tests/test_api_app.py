@@ -13,6 +13,11 @@ class ApiHealthTests(unittest.TestCase):
         response = self.client.get("/health/live")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "alive"})
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(response.headers["x-frame-options"], "DENY")
+        self.assertEqual(response.headers["referrer-policy"], "no-referrer")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.headers["cross-origin-resource-policy"], "same-origin")
 
     def test_readiness_fails_closed_until_security_and_infrastructure_exist(self):
         response = self.client.get("/health/ready")
