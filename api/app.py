@@ -10,6 +10,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
+from api.auth import AuthenticatedUser, require_authenticated_user
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Apply conservative defaults to every API response."""
 
@@ -33,6 +35,12 @@ app = FastAPI(
 )
 
 app.add_middleware(SecurityHeadersMiddleware)
+
+
+@app.get("/v1/me")
+async def current_user(user: AuthenticatedUser = __import__("fastapi").Depends(require_authenticated_user)) -> dict[str, str]:
+    """Return only the authenticated caller's canonical identity."""
+    return {"user_id": user.id}
 
 
 @app.get("/health/live", include_in_schema=False)
