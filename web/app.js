@@ -337,6 +337,13 @@
       breakdown("პროვაიდერები", payload.by_provider);
       breakdown("AI აგენტები", payload.by_agent);
 
+      const cost = document.createElement("p");
+      cost.className = "usage-cost";
+      cost.textContent = payload.cost_complete && payload.cost_usd !== null
+        ? `დაფიქსირებული AI მოდელების ღირებულება: ${payload.cost_usd} USD`
+        : "ფულადი ღირებულება სრულად ვერ ითვლება — ზოგი მოდელის ტარიფი დადასტურებული არ არის.";
+      container.append(cost);
+
       const note = document.createElement("p");
       note.className = "footnote";
       note.textContent = payload.cost_note || "ფულადი ღირებულება ჯერ არ არის დათვლილი.";
