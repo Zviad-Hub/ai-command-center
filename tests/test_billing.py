@@ -56,6 +56,7 @@ class BillingApiTests(unittest.TestCase):
                     return httpx.Response(200, json=[{
                         "plan_code": "starter",
                         "sales_enabled": sales_enabled,
+                        "monthly_price_usd": "19.00",
                     }])
                 return httpx.Response(200, json=[{
                     "plan_code": "free",
@@ -81,7 +82,14 @@ class BillingApiTests(unittest.TestCase):
             id="cs_test_123",
             url="https://checkout.stripe.com/c/pay_test_123",
         )
-        with patch("api.billing.stripe.checkout.Session.create", return_value=session) as create:
+        stripe_price = SimpleNamespace(
+            active=True,
+            currency="usd",
+            unit_amount=1900,
+            recurring=SimpleNamespace(interval="month", interval_count=1),
+        )
+        with patch("api.billing.stripe.Price.retrieve", return_value=stripe_price) as retrieve_price, \
+             patch("api.billing.stripe.checkout.Session.create", return_value=session) as create:
             response = self.client.post(
                 f"/v1/organizations/{ORG_ID}/billing/checkout",
                 headers={"Idempotency-Key": "checkout-idempotency-0001"},
@@ -101,6 +109,26 @@ class BillingApiTests(unittest.TestCase):
             f"org:{ORG_ID}:starter:checkout-idempotency-0001",
         )
         self.assertEqual(kwargs["api_key"], "sk_test_example")
+        retrieve_price.assert_called_once_with("price_starter_test", api_key="sk_test_example")
+
+    def test_checkout_rejects_stripe_price_that_differs_from_plan_catalog(self):
+        self._transport()
+        mismatched_price = SimpleNamespace(
+            active=True,
+            currency="usd",
+            unit_amount=1901,
+            recurring=SimpleNamespace(interval="month", interval_count=1),
+        )
+        with patch("api.billing.stripe.Price.retrieve", return_value=mismatched_price), \
+             patch("api.billing.stripe.checkout.Session.create") as create:
+            response = self.client.post(
+                f"/v1/organizations/{ORG_ID}/billing/checkout",
+                headers={"Idempotency-Key": "checkout-idempotency-0006"},
+                json={"plan_code": "starter"},
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("does not match", response.json()["detail"])
+        create.assert_not_called()
 
     def test_non_owner_cannot_create_checkout(self):
         self._transport(role="admin")
