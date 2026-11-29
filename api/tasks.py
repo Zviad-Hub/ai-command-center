@@ -155,6 +155,53 @@ async def create_task(
     }
 
 
+@router.get("/{task_id}/result")
+async def get_task_result(
+    organization_id: UUID,
+    task_id: UUID,
+    request: Request,
+    user: AuthenticatedUser = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Return a task result only when RLS confirms organization membership."""
+    rows = await _supabase_request(
+        request,
+        user,
+        "GET",
+        "/rest/v1/organization_tasks",
+        params={
+            "select": "id,status,result,error_code",
+            "organization_id": f"eq.{organization_id}",
+            "id": f"eq.{task_id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise HTTPException(status_code=503, detail="Task service returned an invalid response.")
+    if not rows:
+        # Do not disclose whether a task exists in another organization.
+        raise HTTPException(status_code=404, detail="Task was not found.")
+
+    row = rows[0]
+    task_status = row.get("status")
+    if task_status == "completed":
+        result = row.get("result")
+        if not isinstance(result, dict):
+            raise HTTPException(status_code=503, detail="Task result is not available.")
+        return {
+            "task_id": row["id"],
+            "status": task_status,
+            "result": result,
+            "error_code": None,
+        }
+
+    return {
+        "task_id": row["id"],
+        "status": task_status,
+        "result": None,
+        "error_code": row.get("error_code") if task_status == "failed" else None,
+    }
+
+
 @router.get("")
 async def list_tasks(
     organization_id: UUID,

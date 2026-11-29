@@ -59,9 +59,11 @@ jobs:
           psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file supabase/migrations/0003_organization_member_management.sql
           psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file supabase/migrations/0004_organization_task_intake.sql
           psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file supabase/migrations/0005_durable_organization_task_queue.sql
+          psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file supabase/migrations/0006_tenant_task_result_reads.sql
           psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file tests/sql/test_tenant_rls.sql
           psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file tests/sql/test_task_rls.sql
           psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file tests/sql/test_task_queue.sql
+          psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file tests/sql/test_task_result_rls.sql
 
       - name: Run Technical Department regression tests
         run: |
