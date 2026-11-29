@@ -47,7 +47,20 @@ and Audit).
   until authentication, tenant isolation, persistence, and queue integration
   are implemented.
 - API documentation endpoints are disabled by default.
+- Conservative response headers are applied to API responses (no-sniff, frame denial, no-referrer, no-store, restrictive CSP, same-origin resource policy).
 - Automated tests for these safety properties.
+
+### Local smoke test
+
+Install the repository requirements, then start the API from the repository root:
+
+```bash
+uvicorn api.app:app --host 127.0.0.1 --port 8000
+```
+
+Check `http://127.0.0.1:8000/health/live` for process liveness. The readiness
+endpoint intentionally returns HTTP 503 until the missing production controls
+are implemented. Do not expose this development server to the public internet.
 
 ### Not implemented yet (do not advertise as available)
 
