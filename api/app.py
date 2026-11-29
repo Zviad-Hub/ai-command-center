@@ -1,9 +1,9 @@
 """Minimal, deliberately fail-closed HTTP entry point."""
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
 from starlette.responses import Response
 
 from api.auth import AuthenticatedUser, require_authenticated_user
@@ -32,6 +32,21 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def sanitized_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Never echo passwords, refresh tokens, or arbitrary submitted values in 422 bodies."""
+    safe_errors = [
+        {
+            "loc": list(error.get("loc", ())),
+            "msg": error.get("msg", "Invalid request."),
+            "type": error.get("type", "value_error"),
+        }
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": safe_errors})
+
 
 app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(auth_router)
