@@ -7,6 +7,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from api.auth import AuthenticatedUser, require_authenticated_user
+from api.auth_routes import router as auth_router
 from api.organizations import router as organizations_router
 
 
@@ -26,13 +27,14 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 app = FastAPI(
     title="AI Command Center API",
-    version="0.2.0",
+    version="0.3.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
 )
 
 app.add_middleware(SecurityHeadersMiddleware)
+app.include_router(auth_router)
 app.include_router(organizations_router)
 
 
