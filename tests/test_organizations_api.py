@@ -79,7 +79,18 @@ class OrganizationApiTests(unittest.TestCase):
                     "monthly_task_limit": 10,
                     "concurrent_task_limit": 1,
                     "sales_enabled": True,
+                    "monthly_ai_budget_usd": "1.00",
                 }])
+            if request.url.path == "/rest/v1/organization_task_usage_events":
+                self.assertEqual(
+                    request.url.params["organization_id"],
+                    "eq.11111111-1111-4111-8111-111111111111",
+                )
+                self.assertEqual(request.url.params["limit"], "1000")
+                return httpx.Response(200, json=[
+                    {"cost_usd": "0.125000000000"},
+                    {"cost_usd": "0.075000000000"},
+                ])
             if request.url.path == "/rest/v1/organization_tasks":
                 self.assertEqual(
                     request.url.params["organization_id"],
@@ -101,14 +112,59 @@ class OrganizationApiTests(unittest.TestCase):
         self.assertEqual(body["usage"]["monthly_tasks_used"], 2)
         self.assertEqual(body["usage"]["monthly_tasks_remaining"], 8)
         self.assertEqual(body["usage"]["active_tasks"], 1)
+        self.assertTrue(body["usage"]["monthly_ai_cost_complete"])
+        self.assertEqual(body["usage"]["monthly_ai_cost_usd"], "0.2000")
+        self.assertEqual(body["usage"]["monthly_ai_budget_usd"], "1.00")
+        self.assertEqual(body["usage"]["monthly_ai_budget_remaining_usd"], "0.80")
         self.assertEqual(
             requests_seen,
             [
                 "/rest/v1/organization_subscriptions",
                 "/rest/v1/ai_subscription_plans",
                 "/rest/v1/organization_tasks",
+                "/rest/v1/organization_task_usage_events",
             ],
         )
+
+    def test_subscription_summary_marks_unpriced_usage_incomplete(self):
+        def handler(request):
+            if request.url.path == "/rest/v1/organization_subscriptions":
+                return httpx.Response(200, json=[{
+                    "organization_id": "11111111-1111-4111-8111-111111111111",
+                    "plan_code": "free",
+                    "status": "active",
+                    "current_period_start": "2026-11-01T00:00:00+00:00",
+                    "current_period_end": "2026-12-01T00:00:00+00:00",
+                }])
+            if request.url.path == "/rest/v1/ai_subscription_plans":
+                return httpx.Response(200, json=[{
+                    "plan_code": "free",
+                    "display_name": "Free",
+                    "monthly_price_usd": "0.00",
+                    "monthly_task_limit": 10,
+                    "concurrent_task_limit": 1,
+                    "sales_enabled": True,
+                    "monthly_ai_budget_usd": "1.00",
+                }])
+            if request.url.path == "/rest/v1/organization_tasks":
+                return httpx.Response(200, json=[])
+            if request.url.path == "/rest/v1/organization_task_usage_events":
+                return httpx.Response(200, json=[
+                    {"cost_usd": "0.250000000000"},
+                    {"cost_usd": None},
+                ])
+            raise AssertionError(f"Unexpected PostgREST path: {request.url.path}")
+
+        app.state.supabase_transport = httpx.MockTransport(handler)
+        response = self.client.get(
+            "/v1/organizations/11111111-1111-4111-8111-111111111111/subscription"
+        )
+        self.assertEqual(response.status_code, 200)
+        usage = response.json()["usage"]
+        self.assertFalse(usage["monthly_ai_cost_complete"])
+        self.assertIsNone(usage["monthly_ai_cost_usd"])
+        self.assertEqual(usage["monthly_ai_unpriced_events"], 1)
+        self.assertIsNone(usage["monthly_ai_budget_remaining_usd"])
 
     def test_blank_organization_name_is_rejected(self):
         response = self.client.post("/v1/organizations", json={"name": "   "})

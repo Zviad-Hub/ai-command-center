@@ -347,6 +347,28 @@
       active.textContent = `ერთდროულად აქტიური: ${number(payload.usage.active_tasks)} / ${number(payload.usage.concurrent_task_limit)}`;
       container.append(active);
 
+      if (payload.usage.monthly_ai_budget_usd !== null && payload.usage.monthly_ai_budget_usd !== undefined) {
+        const budget = document.createElement("p");
+        budget.className = "subscription-usage";
+        if (payload.usage.monthly_ai_cost_complete && payload.usage.monthly_ai_cost_usd !== null) {
+          const money = (value) => new Intl.NumberFormat("en-US", {
+            style: "currency",
+            currency: "USD",
+            maximumFractionDigits: 4,
+          }).format(Number(value));
+          budget.textContent = `AI ხარჯი (შეფასება): ${money(payload.usage.monthly_ai_cost_usd)} / ${money(payload.usage.monthly_ai_budget_usd)} · დარჩენილია ${money(payload.usage.monthly_ai_budget_remaining_usd)}`;
+        } else if (payload.usage.monthly_ai_unpriced_events > 0) {
+          budget.textContent = "ზოგი AI მოდელის ფასი დაუდგენელია — ახალი დავალებები დროებით შეჩერებულია ფასის გადამოწმებამდე.";
+        } else {
+          budget.textContent = "AI ხარჯის სრული ისტორია ვერ ეტევა ჩვენების ლიმიტში; სრული თანხა დროებით უცნობია.";
+        }
+        container.append(budget);
+        const note = document.createElement("p");
+        note.className = "footnote";
+        note.textContent = "ბიუჯეტი ამოწმებს უკვე აღრიცხულ ტოკენების ღირებულებას; მიმდინარე დავალებამ შეიძლება ზღვარს გადააჭარბოს.";
+        container.append(note);
+      }
+
       const actions = $("plan-actions");
       actions.replaceChildren();
       const subscriptionIsPaidAndActive =

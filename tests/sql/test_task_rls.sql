@@ -24,11 +24,15 @@ on conflict (organization_id, user_id) do nothing;
 -- independent SQL tests do not consume one another's Free-plan allowance.
 insert into public.ai_subscription_plans (
     plan_code, display_name, monthly_price_usd,
-    monthly_task_limit, concurrent_task_limit, is_public, sales_enabled
+    monthly_task_limit, concurrent_task_limit, is_public, sales_enabled,
+    monthly_ai_budget_usd
 ) values (
-    'test_unlimited', 'Test Unlimited', 0, 1000, 100, false, false
+    'test_unlimited', 'Test Unlimited', 0, 1000, 100, false, false, 10000.00
 )
-on conflict (plan_code) do nothing;
+on conflict (plan_code) do update
+set monthly_task_limit = excluded.monthly_task_limit,
+    concurrent_task_limit = excluded.concurrent_task_limit,
+    monthly_ai_budget_usd = excluded.monthly_ai_budget_usd;
 
 update public.organization_subscriptions
 set plan_code = 'test_unlimited'
