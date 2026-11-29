@@ -37,11 +37,10 @@ class ApiHealthTests(unittest.TestCase):
             body["checks"]["tenant_isolation"],
             "database_rls_migration_added_not_production_verified",
         )
-        self.assertTrue(
-            all(
-                body["checks"][name] == "not_implemented"
-                for name in ("database", "task_queue")
-            )
+        self.assertEqual(body["checks"]["database"], "not_implemented")
+        self.assertEqual(
+            body["checks"]["task_queue"],
+            "durable_queue_added_worker_requires_production_deployment",
         )
 
     def test_current_user_requires_bearer_authentication(self):
