@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 import httpx
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 
 class AuthenticationError(Exception):
@@ -47,6 +49,35 @@ def _provider_config() -> tuple[str, str]:
         )
 
     return base_url, publishable_key
+
+
+_bearer_scheme = HTTPBearer(auto_error=False)
+
+
+async def require_authenticated_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> AuthenticatedUser:
+    """FastAPI dependency that rejects missing/invalid identity and fails closed."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Bearer authentication is required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        return await verify_supabase_access_token(credentials.credentials)
+    except AuthenticationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="The access token is invalid or expired.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+    except AuthenticationProviderUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication is temporarily unavailable.",
+        ) from exc
 
 
 async def verify_supabase_access_token(
