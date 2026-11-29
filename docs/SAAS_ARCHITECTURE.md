@@ -125,7 +125,7 @@ Before enabling paid plans:
    invoice.paid, and invoice.payment_failed to
    https://YOUR_DOMAIN/v1/billing/stripe/webhook.
 4. Configure the reverse proxy to route that webhook path to the internal
-   billing-webhook:8001 service. Do not publish port 8001 directly.
+   127.0.0.1:8001 service. Compose binds this port to localhost only; do not expose it directly to the public internet.
 5. Verify a complete test-mode checkout, subscription update, payment failure,
    cancellation, and duplicate webhook delivery. Only then set
    sales_enabled = true for the paid rows in ai_subscription_plans.
