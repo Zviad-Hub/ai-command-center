@@ -58,7 +58,7 @@ declare
     was_replayed boolean := false;
     tasks_used integer := 0;
     active_tasks integer := 0;
-    monthly_ai_cost numeric(24,12) := 0;
+    monthly_ai_cost numeric := 0;
     unpriced_usage_count bigint := 0;
 begin
     if caller_id is null then
