@@ -2,7 +2,7 @@
 begin;
 
 alter table public.ai_subscription_plans
-    add column if not exists monthly_ai_budget_usd numeric(12,2);
+    add column if not exists monthly_ai_budget_usd numeric(12,2) not null default 0.00;
 
 do $$
 begin
@@ -13,7 +13,7 @@ begin
     ) then
         alter table public.ai_subscription_plans
             add constraint ai_subscription_plans_monthly_ai_budget_nonnegative
-            check (monthly_ai_budget_usd is null or monthly_ai_budget_usd >= 0);
+            check (monthly_ai_budget_usd >= 0);
     end if;
 end;
 $$;
@@ -152,8 +152,7 @@ begin
 
     -- Admission guard uses verified token list-price snapshots for the active billing period.
     -- Unknown model prices fail closed. Already-running tasks may still finish above this threshold.
-    if plan_row.monthly_ai_budget_usd is not null then
-        select coalesce(sum(usage.cost_usd), 0),
+    select coalesce(sum(usage.cost_usd), 0),
                count(*) filter (where usage.cost_usd is null)
           into monthly_ai_cost, unpriced_usage_count
         from public.organization_task_usage_events as usage
@@ -161,19 +160,18 @@ begin
           and usage.created_at >= subscription_row.current_period_start
           and usage.created_at < subscription_row.current_period_end;
 
-        if unpriced_usage_count > 0 then
+    if unpriced_usage_count > 0 then
             return query
             select null::uuid, p_organization_id, btrim(p_title), p_requested_departments,
                    null::text, null::timestamptz, false, 'UNPRICED_AI_USAGE_REVIEW'::text;
             return;
-        end if;
+    end if;
 
-        if monthly_ai_cost >= plan_row.monthly_ai_budget_usd then
+    if monthly_ai_cost >= plan_row.monthly_ai_budget_usd then
             return query
             select null::uuid, p_organization_id, btrim(p_title), p_requested_departments,
                    null::text, null::timestamptz, false, 'MONTHLY_AI_BUDGET_LIMIT'::text;
             return;
-        end if;
     end if;
 
     select count(*) into tasks_used
