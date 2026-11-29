@@ -128,8 +128,9 @@ Before enabling paid plans:
 4. Configure the reverse proxy to route that webhook path to the internal
    127.0.0.1:8001 service. Compose binds this port to localhost only; do not expose it directly to the public internet.
 5. Verify a complete test-mode checkout, subscription update, payment failure,
-   cancellation, and duplicate webhook delivery. Only then set
-   sales_enabled = true for the paid rows in ai_subscription_plans.
+   cancellation, and duplicate/out-of-order webhook delivery. Only then set
+   BILLING_WEBHOOK_ENABLED=true in the customer API and sales_enabled=true for
+   the paid rows in ai_subscription_plans.
 
 Paid plans remain unavailable for purchase by default. A verified Stripe
 webhook maps configured Price IDs to plan codes and applies subscription changes
