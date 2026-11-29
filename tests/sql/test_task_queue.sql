@@ -74,7 +74,7 @@ begin
         raise exception 'completed task lease was renewed';
     end if;
 end;
-$;
+$$;
 
 reset role;
 select 'durable task queue claim/completion checks passed' as result;
