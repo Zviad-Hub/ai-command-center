@@ -140,11 +140,12 @@ async def register(payload: CredentialsRequest, request: Request) -> dict[str, s
     email = payload.email.strip().lower()
     if not _EMAIL.fullmatch(email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    redirect_url = _auth_redirect_url()
     try:
         await _provider_request(
             request,
             "POST",
-            "/auth/v1/signup",
+            f"/auth/v1/signup?{urlencode({'redirect_to': redirect_url})}",
             json_body={"email": email, "password": payload.password},
         )
     except HTTPException as exc:
