@@ -51,6 +51,12 @@
     $("usage-summary").replaceChildren();
     $("subscription-summary").replaceChildren();
     $("plan-actions").replaceChildren();
+    $("auth-form").classList.remove("hidden");
+    $("auth-switch").parentElement.classList.remove("hidden");
+    $("forgot-password").classList.remove("hidden");
+    $("password-reset-form").classList.add("hidden");
+    $("reset-password").value = "";
+    $("reset-password-confirm").value = "";
     showMessage(authMessage, "სესია დასრულდა. ხელახლა შედი სისტემაში.");
   }
 
@@ -122,14 +128,30 @@
   function setAuthMode(mode) {
     state.authMode = mode;
     const registering = mode === "register";
-    $("auth-title").textContent = registering ? "ანგარიშის შექმნა" : "სისტემაში შესვლა";
+    const recovering = mode === "recover";
+    $("auth-form").classList.remove("hidden");
+    $("password-reset-form").classList.add("hidden");
+    $("auth-switch").parentElement.classList.remove("hidden");
+    $("forgot-password").classList.toggle("hidden", registering || recovering);
+    $("auth-title").textContent = registering
+      ? "ანგარიშის შექმნა"
+      : recovering ? "პაროლის აღდგენა" : "სისტემაში შესვლა";
     $("auth-description").textContent = registering
       ? "შექმენი ანგარიში და დაიწყე შენი AI გუნდის მართვა."
-      : "შედი ანგარიშზე და გააგრძელე მუშაობა.";
-    $("auth-submit").textContent = registering ? "რეგისტრაცია" : "შესვლა";
+      : recovering
+        ? "მიუთითე ელფოსტა და გამოგიგზავნით აღდგენის ბმულს."
+        : "შედი ანგარიშზე და გააგრძელე მუშაობა.";
+    $("auth-submit").textContent = registering
+      ? "რეგისტრაცია"
+      : recovering ? "ბმულის გაგზავნა" : "შესვლა";
+    $("auth-password-label").classList.toggle("hidden", recovering);
+    $("auth-password").classList.toggle("hidden", recovering);
+    $("auth-password").required = !recovering;
     $("auth-password").autocomplete = registering ? "new-password" : "current-password";
-    $("auth-switch-copy").textContent = registering ? "უკვე გაქვს ანგარიში?" : "არ გაქვს ანგარიში?";
-    $("auth-switch").textContent = registering ? "შესვლა" : "რეგისტრაცია";
+    if (recovering) $("auth-password").value = "";
+    $("auth-switch-copy").textContent = registering || recovering
+      ? "უკვე გაქვს ანგარიში?" : "არ გაქვს ანგარიში?";
+    $("auth-switch").textContent = registering || recovering ? "შესვლა" : "რეგისტრაცია";
     showMessage(authMessage, "");
   }
 
@@ -513,6 +535,12 @@
           body: JSON.stringify({ email, password }),
         });
         showMessage(authMessage, result.message || "შეამოწმე ელფოსტა ანგარიშის დასადასტურებლად.");
+      } else if (state.authMode === "recover") {
+        const result = await apiRequest("/v1/auth/recover", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+        showMessage(authMessage, result.message || "თუ ანგარიშის აღდგენა შესაძლებელია, ინსტრუქცია ელფოსტაზე გამოიგზავნება.");
       } else {
         const result = await apiRequest("/v1/auth/login", {
           method: "POST",
@@ -526,6 +554,66 @@
       button.disabled = false;
     }
   });
+
+  $("forgot-password").addEventListener("click", () => setAuthMode("recover"));
+
+  $("password-reset-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("password-reset-submit");
+    const password = $("reset-password").value;
+    const confirmation = $("reset-password-confirm").value;
+    if (password !== confirmation) {
+      showMessage($("password-reset-message"), "პაროლები ერთმანეთს არ ემთხვევა.", true);
+      return;
+    }
+    button.disabled = true;
+    showMessage($("password-reset-message"), "");
+    try {
+      const result = await apiRequest("/v1/auth/password", {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      });
+      clearSession();
+      window.history.replaceState({}, "", "/");
+      setAuthMode("login");
+      showMessage(authMessage, result.message || "პაროლი განახლდა. ახლა შეგიძლია შეხვიდე სისტემაში.");
+    } catch (error) {
+      showMessage($("password-reset-message"), error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  async function handleAuthCallback() {
+    const params = new URLSearchParams(window.location.search);
+    const tokenHash = params.get("token_hash");
+    const type = params.get("type");
+    if (!tokenHash || !["recovery", "signup"].includes(type)) return;
+
+    // Remove the one-time token from the address bar and browser history immediately.
+    window.history.replaceState({}, "", window.location.pathname);
+    try {
+      const payload = await apiRequest("/v1/auth/verify", {
+        method: "POST",
+        body: JSON.stringify({ token_hash: tokenHash, type }),
+      });
+      if (type === "signup") {
+        await enterWorkspace(payload.session);
+        showGlobal("ელფოსტა დადასტურდა. ანგარიში მზად არის.");
+        return;
+      }
+      setSession(payload.session);
+      $("auth-title").textContent = "ახალი პაროლის დაყენება";
+      $("auth-description").textContent = "შეიყვანე ახალი პაროლი ანგარიშის აღსადგენად.";
+      $("auth-form").classList.add("hidden");
+      $("auth-switch").parentElement.classList.add("hidden");
+      $("forgot-password").classList.add("hidden");
+      $("password-reset-form").classList.remove("hidden");
+      $("reset-password").focus();
+    } catch (error) {
+      showMessage(authMessage, "ბმული ვადაგასულია ან უკვე გამოყენებულია. მოითხოვე ახალი ბმული.", true);
+    }
+  }
 
   $("create-org-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -617,4 +705,5 @@
   }
 
   setAuthMode("login");
+  void handleAuthCallback();
 })();
