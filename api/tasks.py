@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 
 from api.auth import AuthenticatedUser, require_authenticated_user
@@ -114,46 +114,41 @@ async def create_task(
     organization_id: UUID,
     payload: CreateTaskRequest,
     request: Request,
+    response: Response,
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=16, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$"),
     user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> dict[str, Any]:
-    """Record a task request under the caller's verified organization membership."""
+    """Create a tenant task once per caller-supplied idempotency key."""
     rows = await _supabase_request(
-        request,
-        user,
-        "POST",
-        "/rest/v1/organization_tasks",
-        params={
-            "select": "id,organization_id,title,requested_departments,status,created_at",
-        },
+        request, user, "POST", "/rest/v1/rpc/create_organization_task",
         json_body={
-            "organization_id": str(organization_id),
-            "title": payload.title,
-            "description": payload.description,
-            "requested_departments": payload.requested_departments,
+            "p_organization_id": str(organization_id),
+            "p_title": payload.title,
+            "p_description": payload.description,
+            "p_requested_departments": payload.requested_departments,
+            "p_idempotency_key": idempotency_key,
         },
-        prefer="return=representation",
     )
-    if (
-        not isinstance(rows, list)
-        or len(rows) != 1
-        or not isinstance(rows[0], dict)
-        or not isinstance(rows[0].get("id"), str)
-        or rows[0].get("status") != "submitted"
-    ):
+    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
         raise HTTPException(status_code=503, detail="Task service returned an invalid response.")
     row = rows[0]
+    if not isinstance(row.get("id"), str) or not isinstance(row.get("replayed"), bool):
+        raise HTTPException(status_code=503, detail="Task service returned an invalid response.")
+    replayed = row["replayed"]
+    if replayed:
+        response.status_code = status.HTTP_200_OK
     return {
         "task": {
             "id": row["id"],
             "organization_id": row.get("organization_id"),
             "title": row.get("title"),
             "requested_departments": row.get("requested_departments", []),
-            "status": row["status"],
+            "status": row.get("status"),
             "created_at": row.get("created_at"),
         },
-        "execution": "not_started",
+        "execution": "not_started" if row.get("status") == "submitted" else "already_recorded",
+        "idempotent_replay": replayed,
     }
-
 
 @router.get("/{task_id}/result")
 async def get_task_result(
