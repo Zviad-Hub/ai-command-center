@@ -1,12 +1,16 @@
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
+
+from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 
 from api.auth import (
     AuthenticationError,
     AuthenticationProviderUnavailable,
+    require_authenticated_user,
     verify_supabase_access_token,
 )
 
@@ -25,6 +29,26 @@ class SupabaseTokenVerificationTests(unittest.IsolatedAsyncioTestCase):
 
     def tearDown(self):
         self.env.stop()
+
+    async def test_dependency_maps_invalid_token_to_401(self):
+        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="bad")
+        with patch("api.auth.verify_supabase_access_token", new=AsyncMock(side_effect=AuthenticationError())):
+            with self.assertRaises(HTTPException) as caught:
+                await require_authenticated_user(credentials)
+        self.assertEqual(caught.exception.status_code, 401)
+
+    async def test_dependency_maps_provider_outage_to_503(self):
+        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="valid")
+        with patch("api.auth.verify_supabase_access_token", new=AsyncMock(side_effect=AuthenticationProviderUnavailable())):
+            with self.assertRaises(HTTPException) as caught:
+                await require_authenticated_user(credentials)
+        self.assertEqual(caught.exception.status_code, 503)
+
+    async def test_dependency_returns_verified_user(self):
+        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="valid")
+        with patch("api.auth.verify_supabase_access_token", new=AsyncMock(return_value=type("User", (), {"id": "u-1"})())):
+            user = await require_authenticated_user(credentials)
+        self.assertEqual(user.id, "u-1")
 
     async def test_valid_token_returns_canonical_user_id(self):
         def handler(request):
