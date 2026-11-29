@@ -11,17 +11,21 @@ and Audit).
 ## Target service topology
 
 1. Responsive web client.
-2. API gateway with managed authentication, tenant membership, role-based
-   permissions, rate limits, and request validation.
-3. AI Director and department orchestration layer.
-4. Durable task queue and scheduler with retries, idempotency, and dead-letter
+2. FastAPI gateway with **Supabase Auth** as the initial managed identity
+   provider. The API validates bearer tokens with the Auth server; customers do
+   not provide model-provider credentials.
+3. Supabase PostgreSQL with tenant membership and Row Level Security (RLS).
+   Customer-facing database access must run under the customer's verified JWT
+   so RLS applies; privileged service credentials are restricted to isolated
+   worker operations and never sent to the browser.
+4. AI Director and department orchestration layer.
+5. Durable task queue and scheduler with retries, idempotency, and dead-letter
    handling.
-5. PostgreSQL for tenant-scoped users, tasks, preferences, usage, audit events,
-   and authorization evidence; object storage for private customer documents.
-6. Model gateway with operator-side provider secrets, fallback policy, token and
+6. Object storage for private customer documents.
+7. Model gateway with operator-side provider secrets, fallback policy, token and
    cost metering, and per-tenant quotas.
-7. Notification adapters for email, Telegram, and WhatsApp Business Platform.
-8. Billing, subscription entitlements, observability, and support tooling.
+8. Notification adapters for email, Telegram, and WhatsApp Business Platform.
+9. Billing, subscription entitlements, observability, and support tooling.
 
 ## Non-negotiable security boundaries
 
@@ -42,6 +46,9 @@ and Audit).
 ### Foundation added in this change
 
 - FastAPI application entry point.
+- Supabase Auth bearer-token verification against the configured Auth `/user`
+  endpoint; invalid tokens return 401 and provider outages fail closed with 503.
+- A minimal authenticated `GET /v1/me` endpoint returns only the verified user ID.
 - Liveness endpoint (`GET /health/live`).
 - Readiness endpoint (`GET /health/ready`) that intentionally returns HTTP 503
   until authentication, tenant isolation, persistence, and queue integration
@@ -64,8 +71,8 @@ are implemented. Do not expose this development server to the public internet.
 
 ### Not implemented yet (do not advertise as available)
 
-- Customer registration, login, password reset, or managed identity provider.
-- Tenant membership, roles, tenant-isolated database, or billing.
+- Customer registration/login UI, password reset, or a configured Supabase project.
+- Tenant membership, roles, tenant-isolated database/RLS migrations, or billing.
 - Customer task submission API or browser UI.
 - Durable scheduler, worker queue, PostgreSQL, Redis, and object storage.
 - Live DNS resolution, persistent DNS challenges, or Pentester customer flow.
@@ -75,8 +82,10 @@ are implemented. Do not expose this development server to the public internet.
 
 A public beta must not be opened until all of the following pass:
 
-1. Managed authentication and account recovery are configured.
-2. Tenant isolation has automated cross-tenant denial tests.
+1. Supabase Auth project, asymmetric signing keys, account recovery, and email
+   delivery are configured and verified.
+2. Tenant isolation has automated cross-tenant denial tests against PostgreSQL
+   RLS; all tenant-owned tables have explicit grants and policies.
 3. Database migrations, backups, restore drills, and retention policies exist.
 4. Queue retries, idempotency, cancellation, and scheduler recovery are tested.
 5. Secret handling, rate limits, abuse controls, and audit logs are reviewed.
