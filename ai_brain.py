@@ -41,7 +41,8 @@ TOKEN_LIMITS = {
 
 def _usage_agent_label(system_prompt):
     """Keep only a short role label from the system prompt, never prompt content."""
-    first_line = str(system_prompt or "").strip().splitlines()[0][:160]
+    lines = str(system_prompt or "").strip().splitlines()
+    first_line = lines[0][:160] if lines else "agent"
     match = re.match(r"^(?:you are|role:)\s*(.+)$", first_line, re.IGNORECASE)
     label = match.group(1) if match else first_line
     label = re.sub(r"[^a-zA-Z0-9_-]+", "_", label.lower()).strip("_")
