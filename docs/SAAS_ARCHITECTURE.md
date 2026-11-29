@@ -158,14 +158,14 @@ to the same callback:
 ```html
 <h2>Confirm your email address</h2>
 <p>Follow this link to finish creating your account:</p>
-<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup">Confirm email</a>
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=signup">Confirm email</a>
 ```
 
 **Reset password**
 ```html
 <h2>Reset your password</h2>
 <p>Follow this link to choose a new password:</p>
-<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery">Reset password</a>
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">Reset password</a>
 ```
 
 The callback accepts only `signup` and `recovery` token types, removes the
