@@ -141,8 +141,11 @@ async def create_checkout_session(
     if not isinstance(subscriptions, list) or len(subscriptions) != 1:
         raise HTTPException(status_code=404, detail="Organization subscription was not found.")
     current = subscriptions[0]
-    if current.get("status") in {"active", "trialing"} and current.get("plan_code") != "free":
-        raise HTTPException(status_code=409, detail="The organization already has an active paid subscription.")
+    if current.get("status") in {"active", "trialing", "past_due"} and current.get("plan_code") != "free":
+        raise HTTPException(
+            status_code=409,
+            detail="The organization already has a paid subscription. Manage it in the billing portal.",
+        )
 
     metadata = {
         "organization_id": str(organization_id),
