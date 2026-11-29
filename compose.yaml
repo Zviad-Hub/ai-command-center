@@ -56,8 +56,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    expose:
-      - "8001"
+    ports:
+      - "127.0.0.1:${BILLING_WEBHOOK_PORT:-8001}:8001"
     environment:
       SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL in .env}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY in .env}
