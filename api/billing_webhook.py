@@ -140,18 +140,19 @@ async def receive_stripe_webhook(request: Request) -> dict[str, Any]:
     if event_type not in supported_types:
         return {"received": True, "ignored": True}
 
-    subscription: Any
     if event_type.startswith("customer.subscription."):
-        subscription = event_object
+        subscription_id = _get(event_object, "id")
     else:
         if event_type == "checkout.session.completed" and _get(event_object, "mode") != "subscription":
             return {"received": True, "ignored": True}
         subscription_id = _get(event_object, "subscription")
         if isinstance(subscription_id, dict):
             subscription_id = _get(subscription_id, "id")
-        if not isinstance(subscription_id, str) or not subscription_id.startswith("sub_"):
-            return {"received": True, "ignored": True}
-        subscription = await _retrieve_subscription(subscription_id, secret_key)
+    if not isinstance(subscription_id, str) or not subscription_id.startswith("sub_"):
+        return {"received": True, "ignored": True}
+
+    # Retrieve the current subscription state, not a potentially stale event snapshot.
+    subscription = await _retrieve_subscription(subscription_id, secret_key)
 
     metadata = _get(subscription, "metadata", {})
     organization_id = _get(metadata, "organization_id")
@@ -189,6 +190,7 @@ async def receive_stripe_webhook(request: Request) -> dict[str, Any]:
     if not isinstance(subscription_id, str) or not isinstance(customer_id, str):
         raise HTTPException(status_code=503, detail="Stripe subscription identity is invalid.")
 
+    event_created_at = _iso_timestamp(_get(event, "created"))
     period_start = _iso_timestamp(_get(subscription, "current_period_start"))
     period_end = _iso_timestamp(_get(subscription, "current_period_end"))
     payload_hash = hashlib.sha256(payload).hexdigest()
@@ -197,6 +199,7 @@ async def receive_stripe_webhook(request: Request) -> dict[str, Any]:
         {
             "p_event_id": event_id,
             "p_event_type": event_type,
+            "p_event_created_at": event_created_at,
             "p_payload_sha256": payload_hash,
             "p_organization_id": organization_id,
             "p_plan_code": plan_code,
@@ -207,6 +210,6 @@ async def receive_stripe_webhook(request: Request) -> dict[str, Any]:
             "p_period_end": period_end,
         },
     )
-    if result not in {"applied", "duplicate"}:
+    if result not in {"applied", "duplicate", "stale"}:
         raise HTTPException(status_code=503, detail="Stripe subscription event was not applied.")
     return {"received": True, "result": result}
