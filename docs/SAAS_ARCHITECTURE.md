@@ -101,3 +101,21 @@ A public beta must not be opened until all of the following pass:
 
 A green unit-test workflow is necessary but does not by itself satisfy these
 release gates or prove that live AI outputs are factually correct.
+
+
+## Tenant identity schema (migration foundation)
+
+The first Supabase PostgreSQL migration is in
+`supabase/migrations/0001_tenant_core.sql`. It creates organizations and
+organization memberships, enables RLS on both tables, and grants authenticated
+clients read-only access. Organization creation is an atomic, authenticated
+database function: the owner identity is taken from `auth.uid()`, never from a
+browser-supplied user ID.
+
+Membership and role writes are deliberately not exposed to clients yet. There
+is no invitation flow, role-management endpoint, task API, or tenant data
+surface in this migration. The Python migration-contract tests check that the
+expected RLS/grant/function safeguards remain present; they are not a substitute
+for running the migration against a real Supabase PostgreSQL project and
+performing cross-tenant integration tests. Do not enable customer traffic until
+those database-level tests pass.
