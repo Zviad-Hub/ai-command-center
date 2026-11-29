@@ -67,7 +67,7 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 
 ## Configuration and local smoke test
 
-Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the server environment.
+Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the API environment. Run the worker separately with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; the service-role secret must exist only in the worker's secret store, never in the API's public configuration or browser bundle. Start it with `python worker.py` (or `python worker.py --once` for a one-task smoke run).
 Never commit real values or expose a service-role key to customers.
 
 Run from the repository root:
