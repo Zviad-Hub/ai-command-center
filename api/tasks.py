@@ -197,6 +197,37 @@ async def get_task_result(
     }
 
 
+@router.delete("/{task_id}")
+async def cancel_task(
+    organization_id: UUID,
+    task_id: UUID,
+    request: Request,
+    user: AuthenticatedUser = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Cancel a task only while it is still waiting to be claimed."""
+    result = await _supabase_request(
+        request,
+        user,
+        "POST",
+        "/rest/v1/rpc/cancel_organization_task",
+        json_body={
+            "p_organization_id": str(organization_id),
+            "p_task_id": str(task_id),
+        },
+    )
+    if result == "NOT_FOUND":
+        raise HTTPException(status_code=404, detail="Task was not found.")
+    if result == "ALREADY_RUNNING":
+        raise HTTPException(status_code=409, detail="Task is already running and cannot be cancelled.")
+    if result == "ALREADY_FINISHED":
+        raise HTTPException(status_code=409, detail="Task has already finished and cannot be cancelled.")
+    if result == "cancelled":
+        return {"status": "cancelled", "already_cancelled": False}
+    if result == "ALREADY_CANCELLED":
+        return {"status": "cancelled", "already_cancelled": True}
+    raise HTTPException(status_code=503, detail="Task service returned an invalid response.")
+
+
 @router.get("")
 async def list_tasks(
     organization_id: UUID,
