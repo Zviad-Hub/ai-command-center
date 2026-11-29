@@ -1,0 +1,379 @@
+(() => {
+  "use strict";
+
+  const state = {
+    accessToken: null,
+    refreshToken: null,
+    organizations: [],
+    organizationId: null,
+    pollHandle: null,
+    authMode: "login",
+    loadingTasks: false,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const authPanel = $("auth-panel");
+  const appPanel = $("app-panel");
+  const authMessage = $("auth-message");
+  const taskMessage = $("task-message");
+  const globalMessage = $("global-message");
+
+  function showMessage(target, message, isError = false) {
+    target.textContent = message || "";
+    target.classList.toggle("error", Boolean(isError));
+  }
+
+  function showGlobal(message, isError = false) {
+    showMessage(globalMessage, message, isError);
+  }
+
+  function setSession(session) {
+    state.accessToken = session.access_token;
+    state.refreshToken = session.refresh_token;
+  }
+
+  function clearSession() {
+    state.accessToken = null;
+    state.refreshToken = null;
+    state.organizations = [];
+    state.organizationId = null;
+    stopPolling();
+    appPanel.classList.add("hidden");
+    authPanel.classList.remove("hidden");
+    $("logout-button").classList.add("hidden");
+    $("auth-password").value = "";
+    $("tasks-list").replaceChildren();
+    showMessage(authMessage, "სესია დასრულდა. ხელახლა შედი სისტემაში.");
+  }
+
+  async function refreshAccessToken() {
+    if (!state.refreshToken) return false;
+    try {
+      const response = await fetch("/v1/auth/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: state.refreshToken }),
+      });
+      if (!response.ok) return false;
+      const payload = await response.json();
+      if (!payload.session) return false;
+      setSession(payload.session);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function apiRequest(path, options = {}, allowRefresh = true) {
+    const headers = new Headers(options.headers || {});
+    if (state.accessToken) headers.set("Authorization", `Bearer ${state.accessToken}`);
+    if (options.body && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    let response;
+    try {
+      response = await fetch(path, { ...options, headers });
+    } catch {
+      throw new Error("სერვერთან კავშირი ვერ დამყარდა. სცადე ხელახლა.");
+    }
+
+    if (response.status === 401 && allowRefresh && state.accessToken && state.refreshToken) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) return apiRequest(path, options, false);
+      clearSession();
+      throw new Error("სესია ვადაგასულია. ხელახლა შედი სისტემაში.");
+    }
+
+    if (response.status === 204) return null;
+    let payload = null;
+    try { payload = await response.json(); } catch { /* handled below */ }
+    if (!response.ok) {
+      const detail = typeof payload?.detail === "string"
+        ? payload.detail
+        : response.status === 404
+          ? "მოთხოვნილი ჩანაწერი ვერ მოიძებნა."
+          : "მოთხოვნა ვერ შესრულდა. სცადე ხელახლა.";
+      throw new Error(detail);
+    }
+    return payload;
+  }
+
+  function setAuthMode(mode) {
+    state.authMode = mode;
+    const registering = mode === "register";
+    $("auth-title").textContent = registering ? "ანგარიშის შექმნა" : "სისტემაში შესვლა";
+    $("auth-description").textContent = registering
+      ? "შექმენი ანგარიში და დაიწყე შენი AI გუნდის მართვა."
+      : "შედი ანგარიშზე და გააგრძელე მუშაობა.";
+    $("auth-submit").textContent = registering ? "რეგისტრაცია" : "შესვლა";
+    $("auth-password").autocomplete = registering ? "new-password" : "current-password";
+    $("auth-switch-copy").textContent = registering ? "უკვე გაქვს ანგარიში?" : "არ გაქვს ანგარიში?";
+    $("auth-switch").textContent = registering ? "შესვლა" : "რეგისტრაცია";
+    showMessage(authMessage, "");
+  }
+
+  async function enterWorkspace(session) {
+    setSession(session);
+    const identity = await apiRequest("/v1/me");
+    authPanel.classList.add("hidden");
+    appPanel.classList.remove("hidden");
+    $("logout-button").classList.remove("hidden");
+    showGlobal("სისტემაში წარმატებით შეხვედი.");
+    try {
+      await loadOrganizations();
+    } catch (error) {
+      showGlobal(error.message, true);
+    }
+    if (state.pollHandle) stopPolling();
+    state.pollHandle = window.setInterval(() => {
+      if (state.organizationId && !state.loadingTasks) loadTasks(true);
+    }, 5000);
+    return identity;
+  }
+
+  async function loadOrganizations() {
+    const payload = await apiRequest("/v1/organizations");
+    state.organizations = Array.isArray(payload.organizations) ? payload.organizations : [];
+    const select = $("organization-select");
+    select.replaceChildren();
+
+    if (!state.organizations.length) {
+      state.organizationId = null;
+      $("create-org-panel").classList.remove("hidden");
+      $("workspace").classList.add("hidden");
+      const option = document.createElement("option");
+      option.textContent = "ორგანიზაცია ჯერ არ გაქვს";
+      option.value = "";
+      select.append(option);
+      return;
+    }
+
+    $("create-org-panel").classList.add("hidden");
+    $("workspace").classList.remove("hidden");
+    for (const organization of state.organizations) {
+      const option = document.createElement("option");
+      option.value = organization.id;
+      option.textContent = organization.name;
+      select.append(option);
+    }
+
+    const selected = state.organizations.find(item => item.id === state.organizationId);
+    state.organizationId = selected ? selected.id : state.organizations[0].id;
+    select.value = state.organizationId;
+    await loadTasks();
+  }
+
+  const departmentNames = {
+    media: "მედია",
+    tenders: "ტენდერები",
+    finance: "ფინანსები",
+    business: "ბიზნესი",
+    pentester: "პენტესტი",
+    technical: "ტექნიკური",
+    audit: "აუდიტი",
+  };
+
+  const statusNames = {
+    submitted: "მიღებულია",
+    queued: "რიგშია",
+    running: "მუშავდება",
+    completed: "დასრულებულია",
+    failed: "შეცდომა",
+    cancelled: "გაუქმებულია",
+  };
+
+  function createTaskCard(task) {
+    const card = document.createElement("article");
+    card.className = "task-card";
+
+    const top = document.createElement("div");
+    top.className = "task-card-top";
+
+    const info = document.createElement("div");
+    const title = document.createElement("h3");
+    title.textContent = task.title || "უსათაურო დავალება";
+    const meta = document.createElement("p");
+    meta.className = "task-meta";
+    const names = Array.isArray(task.requested_departments) && task.requested_departments.length
+      ? task.requested_departments.map(name => departmentNames[name] || name).join(", ")
+      : "დეპარტამენტს დირექტორი შეარჩევს";
+    const date = task.created_at ? new Date(task.created_at).toLocaleString("ka-GE") : "";
+    meta.textContent = `${names}${date ? " • " + date : ""}`;
+    info.append(title, meta);
+
+    const status = document.createElement("span");
+    status.className = "status";
+    if (task.status === "completed") status.classList.add("completed");
+    if (task.status === "failed") status.classList.add("failed");
+    status.textContent = statusNames[task.status] || task.status || "უცნობია";
+    top.append(info, status);
+    card.append(top);
+
+    if (task.status === "completed" || task.status === "failed") {
+      const actions = document.createElement("div");
+      actions.className = "task-actions";
+      const view = document.createElement("button");
+      view.type = "button";
+      view.className = "button button-secondary";
+      view.textContent = task.status === "completed" ? "შედეგის ნახვა" : "შეცდომის დეტალი";
+      view.addEventListener("click", () => showTaskResult(task.id));
+      actions.append(view);
+      card.append(actions);
+    }
+    return card;
+  }
+
+  async function loadTasks(silent = false) {
+    if (!state.organizationId || state.loadingTasks) return;
+    state.loadingTasks = true;
+    try {
+      const payload = await apiRequest(
+        `/v1/organizations/${encodeURIComponent(state.organizationId)}/tasks?limit=50`
+      );
+      const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+      const list = $("tasks-list");
+      list.replaceChildren();
+      if (!tasks.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty-state";
+        empty.textContent = "დავალებები ჯერ არ არის. შექმენი პირველი დავალება.";
+        list.append(empty);
+      } else {
+        for (const task of tasks) list.append(createTaskCard(task));
+      }
+      if (!silent) showGlobal("დავალებების სია განახლებულია.");
+    } catch (error) {
+      if (!silent) showGlobal(error.message, true);
+    } finally {
+      state.loadingTasks = false;
+    }
+  }
+
+  async function showTaskResult(taskId) {
+    if (!state.organizationId) return;
+    try {
+      const payload = await apiRequest(
+        `/v1/organizations/${encodeURIComponent(state.organizationId)}/tasks/${encodeURIComponent(taskId)}/result`
+      );
+      $("result-title").textContent = payload.status === "failed" ? "დავალების შესრულება ვერ დასრულდა" : "შესრულების შედეგი";
+      const output = payload.status === "failed"
+        ? { status: payload.status, error_code: payload.error_code || "UNKNOWN_ERROR" }
+        : payload.result;
+      $("result-content").textContent = JSON.stringify(output, null, 2);
+      $("result-dialog").classList.remove("hidden");
+    } catch (error) {
+      showGlobal(error.message, true);
+    }
+  }
+
+  $("auth-switch").addEventListener("click", () => {
+    setAuthMode(state.authMode === "login" ? "register" : "login");
+  });
+
+  $("auth-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("auth-submit");
+    button.disabled = true;
+    showMessage(authMessage, "");
+    const email = $("auth-email").value.trim();
+    const password = $("auth-password").value;
+    try {
+      if (state.authMode === "register") {
+        const result = await apiRequest("/v1/auth/register", {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        });
+        showMessage(authMessage, result.message || "შეამოწმე ელფოსტა ანგარიშის დასადასტურებლად.");
+      } else {
+        const result = await apiRequest("/v1/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        });
+        await enterWorkspace(result.session);
+      }
+    } catch (error) {
+      showMessage(authMessage, error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("create-org-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      const name = $("organization-name").value.trim();
+      await apiRequest("/v1/organizations", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      $("organization-name").value = "";
+      await loadOrganizations();
+      showGlobal("ორგანიზაცია შეიქმნა.");
+    } catch (error) {
+      showGlobal(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("organization-select").addEventListener("change", async (event) => {
+    state.organizationId = event.target.value;
+    await loadTasks();
+  });
+
+  $("task-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!state.organizationId) return;
+    const button = $("task-submit");
+    button.disabled = true;
+    showMessage(taskMessage, "");
+    const requestedDepartments = Array.from(
+      document.querySelectorAll('input[name="department"]:checked')
+    ).map(input => input.value);
+    try {
+      const payload = {
+        title: $("task-title").value.trim(),
+        description: $("task-description").value.trim(),
+        requested_departments: requestedDepartments,
+      };
+      await apiRequest(
+        `/v1/organizations/${encodeURIComponent(state.organizationId)}/tasks`,
+        { method: "POST", body: JSON.stringify(payload) }
+      );
+      $("task-title").value = "";
+      $("task-description").value = "";
+      document.querySelectorAll('input[name="department"]').forEach(input => { input.checked = false; });
+      showMessage(taskMessage, "დავალება მიღებულია და რიგში გადაეცემა Worker-ს.");
+      await loadTasks(true);
+    } catch (error) {
+      showMessage(taskMessage, error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("refresh-tasks").addEventListener("click", () => loadTasks());
+  $("close-result").addEventListener("click", () => $("result-dialog").classList.add("hidden"));
+  $("result-dialog").addEventListener("click", (event) => {
+    if (event.target === $("result-dialog")) $("result-dialog").classList.add("hidden");
+  });
+
+  $("logout-button").addEventListener("click", async () => {
+    try {
+      await apiRequest("/v1/auth/logout", { method: "POST" });
+    } catch {
+      // Clear the local in-memory session even if the provider is unavailable.
+    }
+    clearSession();
+  });
+
+  function stopPolling() {
+    if (state.pollHandle) window.clearInterval(state.pollHandle);
+    state.pollHandle = null;
+  }
+
+  setAuthMode("login");
+})();
