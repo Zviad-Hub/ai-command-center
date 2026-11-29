@@ -112,7 +112,7 @@ class SupabaseTokenVerificationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_token_with_header_injection_characters_is_rejected(self):
         with self.assertRaises(AuthenticationError):
-            await verify_supabase_access_token("token\\r\\nInjected: true")
+            await verify_supabase_access_token("token\r\nInjected: true")
 
     async def test_oversized_token_is_rejected(self):
         with self.assertRaises(AuthenticationError):
