@@ -38,6 +38,17 @@ begin
         raise exception 'invalid lease duration' using errcode = '22023';
     end if;
 
+    -- A crashed worker must not leave an exhausted task running forever.
+    update public.organization_tasks
+       set status = 'failed',
+           error_code = 'WORKER_LEASE_EXPIRED',
+           claim_token = null,
+           lease_expires_at = null,
+           updated_at = now()
+     where status = 'running'
+       and lease_expires_at < now()
+       and attempt_count >= max_attempts;
+
     return query
     with candidate as (
         select t.id
