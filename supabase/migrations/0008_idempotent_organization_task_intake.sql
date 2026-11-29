@@ -50,7 +50,7 @@ begin
     end if;
     if p_requested_departments is null then p_requested_departments := '{}'::text[]; end if;
     if cardinality(p_requested_departments) <> (
-        select count(distinct department) from unnest(p_requested_departments) as department
+        select count(distinct d.department) from unnest(p_requested_departments) as d(department)
     ) then
         raise exception 'duplicate departments are not allowed' using errcode = '22023';
     end if;
