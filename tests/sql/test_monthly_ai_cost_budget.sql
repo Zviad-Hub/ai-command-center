@@ -165,7 +165,7 @@ begin
         array['finance'],
         'budget-test-key-0000001'
     ) as created;
-    if replay_id <> budget_task or not replayed or quota_code is not null then
+    if replay_id is distinct from budget_task or replayed is not true or quota_code is not null then
         raise exception 'idempotent replay should succeed after the budget threshold';
     end if;
 
@@ -177,7 +177,7 @@ begin
         array['finance'],
         'budget-test-key-0000002'
     ) as created;
-    if quota_code <> 'MONTHLY_AI_BUDGET_LIMIT' then
+    if quota_code is distinct from 'MONTHLY_AI_BUDGET_LIMIT' then
         raise exception 'monthly AI budget did not block new work: %', quota_code;
     end if;
 
@@ -189,7 +189,7 @@ begin
         array['finance'],
         'unpriced-test-key-000002'
     ) as created;
-    if quota_code <> 'UNPRICED_AI_USAGE_REVIEW' then
+    if quota_code is distinct from 'UNPRICED_AI_USAGE_REVIEW' then
         raise exception 'unpriced model usage did not block new work: %', quota_code;
     end if;
 end;
@@ -213,8 +213,8 @@ begin
     select monthly_ai_budget_usd into business_budget
     from public.ai_subscription_plans where plan_code = 'business';
 
-    if free_budget <> 1.00 or starter_budget <> 5.00
-       or pro_budget <> 20.00 or business_budget <> 60.00 then
+    if free_budget is distinct from 1.00 or starter_budget is distinct from 5.00
+       or pro_budget is distinct from 20.00 or business_budget is distinct from 60.00 then
         raise exception 'default plan AI budgets were not seeded correctly';
     end if;
 end;
