@@ -102,17 +102,22 @@ def _session_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 @router.post("/register", status_code=status.HTTP_202_ACCEPTED)
 async def register(payload: CredentialsRequest, request: Request) -> dict[str, str]:
-    """Create an account through Supabase Auth; confirmation policy is provider-managed."""
+    """Create an account through Supabase Auth without revealing account existence."""
     email = payload.email.strip().lower()
     if not _EMAIL.fullmatch(email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
-    await _provider_request(
-        request,
-        "POST",
-        "/auth/v1/signup",
-        json_body={"email": email, "password": payload.password},
-    )
-    # Deliberately generic: do not reveal whether an email already has an account.
+    try:
+        await _provider_request(
+            request,
+            "POST",
+            "/auth/v1/signup",
+            json_body={"email": email, "password": payload.password},
+        )
+    except HTTPException as exc:
+        # Supabase may return a client error for an existing account. Normalize
+        # provider 4xx responses to the same generic registration outcome.
+        if exc.status_code != 401:
+            raise
     return {"message": "If registration is available, confirmation instructions will be sent by email."}
 
 
