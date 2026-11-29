@@ -377,6 +377,13 @@ for signup confirmation and the same `{{ .RedirectTo }}` URL with `type=recovery
 reset. Configure SMTP and test both email flows before inviting real users.
 See [Supabase Auth email configuration](docs/SAAS_ARCHITECTURE.md#supabase-auth-email-configuration).
 
+For a public deployment, start from `deploy/nginx/ai-command-center.conf`
+for a TLS reverse proxy, per-IP auth/task rate limits, isolated webhook routing,
+and access logs that omit one-time email token query strings. Replace the
+domain/certificate paths, trust only explicitly configured CDN proxy CIDRs,
+validate with `nginx -t`, and test the 429 responses before going live. This
+template does not provide CAPTCHA or bot-abuse detection.
+
 This is **not production-ready**. Production Supabase Auth configuration,
 signup/recovery email templates, verified SMTP delivery and end-to-end email
 callback testing, member administration/invitations, rate limiting and abuse protection,

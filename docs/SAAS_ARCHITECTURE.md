@@ -112,6 +112,28 @@ backups, and restore drills before accepting customers. This Compose file is
 a deployment scaffold, not a production-readiness certification. Never copy
 `SUPABASE_SERVICE_ROLE_KEY` into the API service or frontend.
 
+### Nginx TLS and rate-limit template
+
+A starting reverse-proxy configuration is provided at
+`deploy/nginx/ai-command-center.conf`. Include it from the Nginx `http {}`
+context after replacing the domain and certificate paths. It routes the
+customer API to localhost port 8000 and the signed Stripe webhook endpoint to
+the isolated receiver on localhost port 8001. It applies separate per-IP
+limits to login, registration, password recovery, token verification,
+refresh, password changes, task creation, and general API traffic; rejected
+requests receive HTTP 429.
+
+The access-log format records the request path without its query string so
+one-time `token_hash` values from signup/recovery links are not written to the
+normal access log. Keep query strings out of proxy/CDN logs as well. The
+template is a baseline, not a substitute for CAPTCHA, bot/abuse monitoring,
+account-level controls, or security review. Limits are keyed by the address
+Nginx sees; if a CDN/load balancer is in front, configure the real-IP module
+only with that provider's trusted published CIDRs. Never trust arbitrary
+client-supplied `X-Forwarded-For` values. Validate the final config with
+`nginx -t` before reload and test the 429 behavior from an external client.
+
+
 ## Stripe billing setup
 
 The repository now contains owner-authorized Checkout and Billing Portal endpoints,

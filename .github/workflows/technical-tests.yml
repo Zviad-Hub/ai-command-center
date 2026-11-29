@@ -59,6 +59,19 @@ jobs:
           docker compose config --quiet
           docker build --tag ai-command-center:ci .
 
+      - name: Validate Nginx reverse proxy configuration
+        run: |
+          CERT_DIR="$(mktemp -d)"
+          mkdir -p "$CERT_DIR/live/app.example.com"
+          openssl req -x509 -nodes -newkey rsa:2048 \
+            -keyout "$CERT_DIR/live/app.example.com/privkey.pem" \
+            -out "$CERT_DIR/live/app.example.com/fullchain.pem" \
+            -days 1 -subj "/CN=app.example.com"
+          docker run --rm \
+            -v "$PWD/deploy/nginx/ai-command-center.conf:/etc/nginx/conf.d/ai-command-center.conf:ro" \
+            -v "$CERT_DIR/live/app.example.com:/etc/letsencrypt/live/app.example.com:ro" \
+            nginx:1.28-alpine nginx -t
+
       - name: Run PostgreSQL tenant isolation integration tests
         env:
           PGPASSWORD: ci_test_only_password
