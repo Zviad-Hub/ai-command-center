@@ -1,4 +1,5 @@
 import os
+import threading
 import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -8,6 +9,7 @@ import httpx
 from worker import (
     QueueServiceError,
     SupabaseQueueClient,
+    _lease_heartbeat_loop,
     _load_configuration,
     process_one,
 )
@@ -138,6 +140,60 @@ class WorkerTests(unittest.TestCase):
             self.assertNotIn("private SQL details", str(raised.exception))
         finally:
             failed.close()
+
+    def test_renew_lease_calls_server_rpc_and_validates_response(self):
+        seen = {}
+
+        def handler(request):
+            seen["path"] = request.url.path
+            seen["payload"] = request.read().decode("utf-8")
+            return httpx.Response(200, json="renewed")
+
+        client = SupabaseQueueClient(
+            "https://example.supabase.co",
+            "server-only-secret",
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            status = client.renew_lease(self.task_id, self.claim_token, lease_seconds=300)
+        finally:
+            client.close()
+
+        self.assertEqual(status, "renewed")
+        self.assertEqual(
+            seen["path"],
+            "/rest/v1/rpc/renew_organization_task_lease",
+        )
+        self.assertIn('"p_task_id":"' + self.task_id + '"', seen["payload"])
+        self.assertIn('"p_claim_token":"' + self.claim_token + '"', seen["payload"])
+        self.assertIn('"p_lease_seconds":300', seen["payload"])
+
+    def test_lease_heartbeat_renews_until_stopped(self):
+        queue = Mock()
+        renewed = threading.Event()
+        queue.renew_lease.side_effect = lambda *args, **kwargs: (
+            renewed.set() or "renewed"
+        )
+        stop = threading.Event()
+        thread = threading.Thread(
+            target=_lease_heartbeat_loop,
+            args=(queue, self.task_id, self.claim_token, stop, 0.01),
+        )
+        thread.start()
+        self.assertTrue(renewed.wait(timeout=1))
+        stop.set()
+        thread.join(timeout=1)
+        self.assertFalse(thread.is_alive())
+        queue.renew_lease.assert_called()
+
+    def test_lease_heartbeat_stops_when_claim_is_stale(self):
+        queue = Mock()
+        queue.renew_lease.return_value = "STALE_CLAIM"
+        stop = threading.Event()
+        _lease_heartbeat_loop(
+            queue, self.task_id, self.claim_token, stop, interval_seconds=0
+        )
+        queue.renew_lease.assert_called_once_with(self.task_id, self.claim_token)
 
     def test_worker_configuration_requires_https_and_service_secret(self):
         with patch.dict(os.environ, {
