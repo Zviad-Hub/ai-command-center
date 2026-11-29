@@ -157,13 +157,13 @@ begin
     ) then
         raise exception 'duplicate departments are not allowed' using errcode = '22023';
     end if;
-    if exists (
+    if cardinality(p_requested_departments) > 7 or exists (
         select 1 from unnest(p_requested_departments) as d(department)
-        where d.department not in (
+        where d.department is null or d.department not in (
             'media', 'tenders', 'finance', 'business', 'pentester', 'technical', 'audit'
         )
     ) then
-        raise exception 'unsupported department' using errcode = '22023';
+        raise exception 'unsupported department selection' using errcode = '22023';
     end if;
 
     -- Serialize task creation per organization, preventing concurrent quota oversubscription.
