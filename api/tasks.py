@@ -301,11 +301,12 @@ async def get_organization_usage(
             total_cost += event_cost
             priced_event_count += 1
 
-    cost_complete = unpriced_event_count == 0
+    truncated = len(rows) == limit
+    cost_complete = unpriced_event_count == 0 and not truncated
     return {
         "organization_id": str(organization_id),
         "event_count": len(rows),
-        "truncated": len(rows) == limit,
+        "truncated": truncated,
         "totals": {
             "prompt_tokens": total_prompt,
             "completion_tokens": total_completion,
@@ -321,7 +322,11 @@ async def get_organization_usage(
         "cost_note": (
             "Estimated from published token list prices; provider invoices may differ due to discounts, caching, taxes, or non-token services."
             if cost_complete
-            else "Some provider/model combinations have no verified price; total monetary cost is incomplete."
+            else (
+                "Usage history reached the requested event limit; total monetary cost may be incomplete."
+                if truncated
+                else "Some provider/model combinations have no verified price; total monetary cost is incomplete."
+            )
         ),
     }
 
