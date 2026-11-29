@@ -122,6 +122,9 @@ async def create_task(
         user,
         "POST",
         "/rest/v1/organization_tasks",
+        params={
+            "select": "id,organization_id,title,requested_departments,status,created_at",
+        },
         json_body={
             "organization_id": str(organization_id),
             "title": payload.title,
