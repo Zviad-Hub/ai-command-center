@@ -338,10 +338,10 @@ Use the task ID to identify a run. Treat the saved record as an execution log, n
 
 The FastAPI application at `api.app:app` now serves a first-party Georgian
 browser dashboard at `/` with no third-party scripts or CDN dependencies.
-The initial UI supports account registration/login, organization creation and
-selection, task submission, task status polling, and viewing completed results.
-Access and refresh tokens remain in memory only; refreshing the browser page
-requires signing in again.
+The initial UI supports account registration/login, email confirmation,
+password recovery, organization creation and selection, task submission, task
+status polling, and viewing completed results. Access and refresh tokens remain
+in memory only; refreshing the browser page requires signing in again.
 
 The API uses Supabase Auth for verified identity and PostgreSQL RLS for
 organization membership and task/result isolation. A separate `worker.py`
@@ -370,8 +370,16 @@ TLS reverse proxy. The Supabase service-role key is passed only to the worker
 and isolated webhook receiver, never to the customer API or browser. Stripe
 checkout remains disabled by default (`BILLING_WEBHOOK_ENABLED=false`).
 
-This is **not production-ready**. Password reset, complete email-confirmation
-UX, member administration/invitations, rate limiting and abuse protection,
+Configure `AUTH_REDIRECT_URL` to the exact `/auth/confirm` URL and add
+it to the Supabase Auth redirect allow list. In the Supabase email templates,
+use `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup`
+for signup confirmation and the same URL with `type=recovery` for password
+reset. Configure SMTP and test both email flows before inviting real users.
+See [Supabase Auth email configuration](docs/SAAS_ARCHITECTURE.md#supabase-auth-email-configuration).
+
+This is **not production-ready**. Production Supabase Auth configuration,
+signup/recovery email templates, verified SMTP delivery and end-to-end email
+callback testing, member administration/invitations, rate limiting and abuse protection,
 tenant-scoped file storage, production worker deployment/scaling/monitoring,
 live Stripe account configuration and payment verification, cost-based plan
 quotas, notifications, backups, and incident response remain outstanding.
