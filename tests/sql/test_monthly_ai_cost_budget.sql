@@ -3,15 +3,16 @@
 reset role;
 create temporary table ai_budget_test_orgs (budget_org_id uuid, unpriced_org_id uuid);
 create temporary table ai_budget_test_tasks (budget_task_id uuid, unpriced_task_id uuid);
+insert into ai_budget_test_tasks default values;
 grant select, insert, update on ai_budget_test_orgs to authenticated;
 grant select, insert, update on ai_budget_test_tasks to authenticated;
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
-insert into ai_budget_test_orgs (budget_org_id)
-select public.create_organization('AI Budget Threshold Organization');
-insert into ai_budget_test_orgs (unpriced_org_id)
-select public.create_organization('Unpriced AI Usage Organization');
+insert into ai_budget_test_orgs (budget_org_id, unpriced_org_id)
+select
+    public.create_organization('AI Budget Threshold Organization'),
+    public.create_organization('Unpriced AI Usage Organization');
 
 reset role;
 
@@ -51,7 +52,7 @@ begin
       into budget_org, unpriced_org
     from ai_budget_test_orgs;
 
-    select id, quota_code into budget_task, quota_code
+    select created.id, created.quota_code into budget_task, quota_code
     from public.create_organization_task(
         budget_org,
         'Budget seed task',
@@ -64,7 +65,7 @@ begin
     end if;
     update ai_budget_test_tasks set budget_task_id = budget_task;
 
-    select id, quota_code into unpriced_task, quota_code
+    select created.id, created.quota_code into unpriced_task, quota_code
     from public.create_organization_task(
         unpriced_org,
         'Unpriced seed task',
@@ -154,7 +155,7 @@ begin
     select budget_task_id into budget_task from ai_budget_test_tasks;
 
     -- An accepted idempotent retry remains valid even after the spend threshold is reached.
-    select id, replayed, quota_code
+    select created.id, created.replayed, created.quota_code
       into replay_id, replayed, quota_code
     from public.create_organization_task(
         budget_org,
@@ -167,7 +168,7 @@ begin
         raise exception 'idempotent replay should succeed after the budget threshold';
     end if;
 
-    select quota_code into quota_code
+    select created.quota_code into quota_code
     from public.create_organization_task(
         budget_org,
         'Budget blocked task',
