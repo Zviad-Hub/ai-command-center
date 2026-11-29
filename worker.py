@@ -174,6 +174,7 @@ def process_one(queue: SupabaseQueueClient) -> bool:
             persist=False,
             requested_departments=departments,
             allow_system_health_check=False,
+            disable_workspace_access=True,
         )
         encoded = json.dumps(record, ensure_ascii=False, separators=(",", ":"), default=str)
         if len(encoded.encode("utf-8")) > MAX_RESULT_BYTES:
