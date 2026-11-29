@@ -139,7 +139,7 @@ def save_tasks(tasks):
                 pass
 
 
-def submit_task(ceo_task):
+def submit_task(ceo_task, *, persist=True):
 
     ceo_task = str(ceo_task or "").strip()
 
@@ -154,9 +154,10 @@ def submit_task(ceo_task):
     )
     if is_system_health_check(ceo_task):
         record = run_media_audit_health_check(ceo_task)
-        tasks = load_tasks()
-        tasks.append(record)
-        save_tasks(tasks)
+        if persist:
+            tasks = load_tasks()
+            tasks.append(record)
+            save_tasks(tasks)
         return record
 
     # STEP 1: Director analyzes and routes the task.
@@ -297,9 +298,10 @@ def submit_task(ceo_task):
         "human_review_required": True,
     }
 
-    tasks = load_tasks()
-    tasks.append(record)
-    save_tasks(tasks)
+    if persist:
+        tasks = load_tasks()
+        tasks.append(record)
+        save_tasks(tasks)
 
     return record
 
