@@ -1,0 +1,177 @@
+"""Authenticated, tenant-scoped task intake API.
+
+This API records customer requests only. Durable queueing and agent execution
+are deliberately not implied or implemented by this module.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any, Literal
+from urllib.parse import urlparse
+from uuid import UUID
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field, field_validator
+
+from api.auth import AuthenticatedUser, require_authenticated_user
+
+router = APIRouter(prefix="/v1/organizations/{organization_id}/tasks", tags=["tasks"])
+
+Department = Literal["media", "tenders", "finance", "business", "pentester", "technical", "audit"]
+
+
+class CreateTaskRequest(BaseModel):
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(min_length=10, max_length=12000)
+    requested_departments: list[Department] = Field(default_factory=list, max_length=7)
+
+    @field_validator("title", "description")
+    @classmethod
+    def reject_blank_text(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("This field cannot be blank.")
+        return normalized
+
+    @field_validator("requested_departments")
+    @classmethod
+    def reject_duplicate_departments(cls, value: list[Department]) -> list[Department]:
+        if len(value) != len(set(value)):
+            raise ValueError("Departments must not contain duplicates.")
+        return value
+
+
+def _supabase_base_url() -> str:
+    base_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    parsed = urlparse(base_url)
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Task service is not configured.") from exc
+    if (
+        parsed.scheme != "https"
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in ("", "/")
+    ):
+        raise HTTPException(status_code=503, detail="Task service is not configured.")
+    return base_url
+
+
+async def _supabase_request(
+    request: Request,
+    user: AuthenticatedUser,
+    method: str,
+    path: str,
+    *,
+    params: dict[str, str] | None = None,
+    json_body: dict[str, Any] | None = None,
+    prefer: str | None = None,
+) -> Any:
+    if not user.access_token or not user.publishable_key:
+        raise HTTPException(status_code=503, detail="Task service is not configured.")
+
+    headers = {
+        "apikey": user.publishable_key,
+        "Authorization": f"Bearer {user.access_token}",
+        "Accept": "application/json",
+    }
+    if prefer:
+        headers["Prefer"] = prefer
+
+    try:
+        async with httpx.AsyncClient(
+            base_url=_supabase_base_url(),
+            timeout=httpx.Timeout(8.0, connect=3.0),
+            transport=getattr(request.app.state, "supabase_tasks_transport", None),
+        ) as client:
+            response = await client.request(
+                method, path, params=params, json=json_body, headers=headers
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Task service is temporarily unavailable.") from exc
+
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=401, detail="The authenticated session is no longer valid.")
+    if response.status_code < 200 or response.status_code >= 300:
+        # Do not forward provider response bodies, SQL errors, or submitted data.
+        raise HTTPException(status_code=503, detail="Task service could not complete the request.")
+    if response.status_code == 204 or not response.content:
+        return None
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Task service returned an invalid response.") from exc
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_task(
+    organization_id: UUID,
+    payload: CreateTaskRequest,
+    request: Request,
+    user: AuthenticatedUser = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Record a task request under the caller's verified organization membership."""
+    rows = await _supabase_request(
+        request,
+        user,
+        "POST",
+        "/rest/v1/organization_tasks",
+        json_body={
+            "organization_id": str(organization_id),
+            "title": payload.title,
+            "description": payload.description,
+            "requested_departments": payload.requested_departments,
+        },
+        prefer="return=representation",
+    )
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 1
+        or not isinstance(rows[0], dict)
+        or not isinstance(rows[0].get("id"), str)
+        or rows[0].get("status") != "submitted"
+    ):
+        raise HTTPException(status_code=503, detail="Task service returned an invalid response.")
+    row = rows[0]
+    return {
+        "task": {
+            "id": row["id"],
+            "organization_id": row.get("organization_id"),
+            "title": row.get("title"),
+            "requested_departments": row.get("requested_departments", []),
+            "status": row["status"],
+            "created_at": row.get("created_at"),
+        },
+        "execution": "not_started",
+    }
+
+
+@router.get("")
+async def list_tasks(
+    organization_id: UUID,
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=100),
+    user: AuthenticatedUser = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """List task records visible to the caller through PostgreSQL RLS."""
+    rows = await _supabase_request(
+        request,
+        user,
+        "GET",
+        "/rest/v1/organization_tasks",
+        params={
+            "select": "id,organization_id,created_by,title,description,requested_departments,status,created_at,updated_at",
+            "organization_id": f"eq.{organization_id}",
+            "order": "created_at.desc",
+            "limit": str(limit),
+        },
+    )
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise HTTPException(status_code=503, detail="Task service returned an invalid response.")
+    return {"tasks": rows}
