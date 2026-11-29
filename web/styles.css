@@ -163,3 +163,5 @@ textarea { resize: vertical; min-height: 130px; line-height: 1.6; }
   .usage-panel { padding: 20px; }
   .usage-breakdown { grid-template-columns: 1fr; gap: 6px; }
 }
+
+.usage-cost { margin: 0; color: var(--success); font-size: 14px; font-weight: 750; overflow-wrap: anywhere; }
