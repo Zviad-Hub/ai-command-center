@@ -128,6 +128,29 @@ class StripeWebhookTests(unittest.TestCase):
         rpc.assert_not_awaited()
 
     @patch("api.billing_webhook._service_supabase_rpc", new_callable=AsyncMock)
+    @patch("api.billing_webhook._retrieve_subscription", new_callable=AsyncMock)
+    @patch("api.billing_webhook.stripe.Webhook.construct_event")
+    def test_failed_invoice_marks_subscription_past_due(self, construct_event, retrieve, rpc):
+        construct_event.return_value = SimpleNamespace(
+            id="evt_223456789012345678901234",
+            type="invoice.payment_failed",
+            data=SimpleNamespace(object={"subscription": "sub_123456789012345678901234"}),
+        )
+        retrieve.return_value = _subscription("active")
+        rpc.return_value = "applied"
+        response = self.client.post(
+            "/v1/billing/stripe/webhook",
+            content=RAW_PAYLOAD,
+            headers={"stripe-signature": "valid"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(rpc.await_args.args[1]["p_status"], "past_due")
+        retrieve.assert_awaited_once_with(
+            "sub_123456789012345678901234",
+            "sk_test_example",
+        )
+
+    @patch("api.billing_webhook._service_supabase_rpc", new_callable=AsyncMock)
     @patch("api.billing_webhook.stripe.Webhook.construct_event")
     def test_unmapped_price_fails_closed(self, construct_event, rpc):
         subscription = _subscription("active")
