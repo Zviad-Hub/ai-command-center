@@ -44,7 +44,10 @@ class BillingApiTests(unittest.TestCase):
         app.state.supabase_transport = None
         self.environment.stop()
 
-    def _transport(self, *, role="owner", sales_enabled=True, customer_id=None):
+    def _transport(
+        self, *, role="owner", sales_enabled=True, customer_id=None,
+        current_plan="free", current_status="active",
+    ):
         def handler(request):
             if request.url.path == "/rest/v1/organization_memberships":
                 return httpx.Response(200, json=[{"role": role, "status": "active"}])
@@ -64,8 +67,8 @@ class BillingApiTests(unittest.TestCase):
                 }])
             if request.url.path == "/rest/v1/organization_subscriptions":
                 return httpx.Response(200, json=[{
-                    "plan_code": "free",
-                    "status": "active",
+                    "plan_code": current_plan,
+                    "status": current_status,
                     "billing_customer_id": customer_id,
                 }])
             raise AssertionError(f"Unexpected Supabase path: {request.url.path}")
@@ -108,6 +111,18 @@ class BillingApiTests(unittest.TestCase):
                 json={"plan_code": "starter"},
             )
         self.assertEqual(response.status_code, 403)
+        create.assert_not_called()
+
+    def test_existing_past_due_paid_subscription_cannot_create_duplicate_checkout(self):
+        self._transport(current_plan="starter", current_status="past_due", customer_id="cus_test_customer123")
+        with patch("api.billing.stripe.checkout.Session.create") as create:
+            response = self.client.post(
+                f"/v1/organizations/{ORG_ID}/billing/checkout",
+                headers={"Idempotency-Key": "checkout-idempotency-0005"},
+                json={"plan_code": "pro"},
+            )
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("billing portal", response.json()["detail"])
         create.assert_not_called()
 
     def test_plan_must_be_enabled_for_purchase(self):
