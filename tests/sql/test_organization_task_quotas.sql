@@ -30,13 +30,15 @@ $quota$;
 -- A small private test plan makes both quota boundaries deterministic.
 insert into public.ai_subscription_plans (
     plan_code, display_name, monthly_price_usd,
-    monthly_task_limit, concurrent_task_limit, is_public, sales_enabled
+    monthly_task_limit, concurrent_task_limit, is_public, sales_enabled,
+    monthly_ai_budget_usd
 ) values (
-    'quota_test', 'Quota Test', 0, 2, 1, false, false
+    'quota_test', 'Quota Test', 0, 2, 1, false, false, 10.00
 )
 on conflict (plan_code) do update
 set monthly_task_limit = excluded.monthly_task_limit,
-    concurrent_task_limit = excluded.concurrent_task_limit;
+    concurrent_task_limit = excluded.concurrent_task_limit,
+    monthly_ai_budget_usd = excluded.monthly_ai_budget_usd;
 
 update public.organization_subscriptions
 set plan_code = 'quota_test'
