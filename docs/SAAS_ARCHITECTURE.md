@@ -38,6 +38,8 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 ## Implemented foundation
 
 - FastAPI application with docs endpoints disabled by default.
+- First-party Georgian customer dashboard served from the FastAPI application at `/`, with same-origin static assets, restrictive Content Security Policy, and no third-party scripts/CDNs.
+- Basic browser registration/login, organization create/select, task submission, status polling, and completed-result viewing. Session tokens remain in memory only and are not persisted across page reloads.
 - Supabase Auth API proxy for registration, password login, refresh, and logout.
 - Supabase Auth bearer-token verification; invalid tokens return 401 and
   provider outages fail closed with 503.
@@ -89,13 +91,12 @@ development server publicly.
 
 ## Not implemented yet — do not advertise as available
 
-- Customer registration/login UI, password reset UI, production Supabase
+- Password reset UI, full email-confirmation UX, production Supabase
   configuration, and verified email delivery.
 - Invitations, invitation email delivery, organization administration UI,
   and owner transfer.
 - Application-level rate limiting, abuse monitoring, and CAPTCHA policy for
   public auth endpoints; configure these before public exposure.
-- Customer task submission UI and task status/result UI.
 - Production worker deployment, service-role secret provisioning/rotation, lease renewal for jobs exceeding the one-hour lease, worker scaling, operational alerts, and end-to-end concurrency/load testing.
 - Private tenant-scoped object storage/workspaces, upload validation, retention, and production persistence for customer files.
 - Live DNS resolution, persistent DNS challenges, and Pentester customer flow.
