@@ -126,10 +126,42 @@ end;
 $$;
 
 reset role;
+
+-- A future-dated event must use the new Gemini rate from 2027-01-01.
+insert into public.organization_task_usage_events (
+    event_id, organization_id, task_id, provider, model, agent,
+    prompt_tokens, completion_tokens, total_tokens, created_at
+)
+select
+    '50000000-0000-4000-8000-000000000003',
+    '20000000-0000-4000-8000-000000000001',
+    id,
+    'gemini',
+    'gemini-3.8-flash',
+    'finance_analyst',
+    100,
+    25,
+    125,
+    '2027-01-02 00:00:00+00'
+from usage_test_task;
+
+do $
+declare
+    future_cost numeric;
+begin
+    select cost_usd into future_cost
+    from public.organization_task_usage_events
+    where event_id = '50000000-0000-4000-8000-000000000003';
+    if future_cost is distinct from 0.000337500000::numeric then
+        raise exception 'future Gemini price snapshot is incorrect: %', future_cost;
+    end if;
+end;
+$;
+
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 
-do $$
+do $
 declare
     visible_count integer;
 begin
