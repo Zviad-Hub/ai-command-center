@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest.mock import patch
 
@@ -11,18 +12,26 @@ from api.auth import AuthenticatedUser, require_authenticated_user
 class OrganizationApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
+        self.environment = patch.dict(
+            os.environ,
+            {"SUPABASE_URL": "https://example-project.supabase.co"},
+        )
+        self.environment.start()
+
         async def verified_user():
             return AuthenticatedUser(
                 id="verified-user",
                 access_token="verified-access-token",
                 publishable_key="sb_publishable_test",
             )
+
         app.dependency_overrides[require_authenticated_user] = verified_user
 
     def tearDown(self):
         app.dependency_overrides.pop(require_authenticated_user, None)
         if hasattr(app.state, "supabase_transport"):
             del app.state.supabase_transport
+        self.environment.stop()
 
     def test_list_uses_verified_user_token_and_rls_backed_endpoint(self):
         def handler(request):
