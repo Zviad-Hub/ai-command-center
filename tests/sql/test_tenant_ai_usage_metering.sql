@@ -25,6 +25,10 @@ declare
     task_id uuid;
     first_count integer;
     replay_count integer;
+    unknown_count integer;
+    known_cost numeric;
+    unknown_cost numeric;
+    future_price_count integer;
 begin
     select id into task_id from usage_test_task;
 
@@ -34,7 +38,7 @@ begin
         '[{
             "event_id":"50000000-0000-4000-8000-000000000001",
             "provider":"groq",
-            "model":"test-model",
+            "model":"openai/gpt-oss-120b",
             "agent":"finance_analyst",
             "prompt_tokens":100,
             "completion_tokens":25,
@@ -62,6 +66,50 @@ begin
     );
     if replay_count <> 0 then
         raise exception 'replayed usage event was double-counted: %', replay_count;
+    end if;
+
+    unknown_count := public.record_organization_task_usage(
+        '20000000-0000-4000-8000-000000000001',
+        task_id,
+        '[{
+            "event_id":"50000000-0000-4000-8000-000000000002",
+            "provider":"openrouter",
+            "model":"unpriced-model",
+            "agent":"finance_analyst",
+            "prompt_tokens":10,
+            "completion_tokens":5,
+            "total_tokens":15
+        }]'::jsonb
+    );
+    if unknown_count <> 1 then
+        raise exception 'unpriced usage event was not recorded';
+    end if;
+
+    select cost_usd into known_cost
+    from public.organization_task_usage_events
+    where task_id = task_id
+      and event_id = '50000000-0000-4000-8000-000000000001';
+    if known_cost is distinct from 0.000030000000::numeric then
+        raise exception 'Groq usage cost snapshot is incorrect: %', known_cost;
+    end if;
+
+    select cost_usd into unknown_cost
+    from public.organization_task_usage_events
+    where task_id = task_id
+      and event_id = '50000000-0000-4000-8000-000000000002';
+    if unknown_cost is not null then
+        raise exception 'unpriced model must not receive an invented cost';
+    end if;
+
+    select count(*) into future_price_count
+    from public.ai_model_price_book
+    where provider = 'gemini'
+      and model = 'gemini-3.8-flash'
+      and effective_from = '2027-01-01 00:00:00+00'
+      and input_usd_per_million = 1.50
+      and output_usd_per_million = 7.50;
+    if future_price_count <> 1 then
+        raise exception 'future Gemini price change was not versioned correctly';
     end if;
 
     begin
