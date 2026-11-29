@@ -3,6 +3,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 from api.app import app
+from api.auth import AuthenticatedUser, require_authenticated_user
 
 
 class ApiHealthTests(unittest.TestCase):
@@ -29,6 +30,24 @@ class ApiHealthTests(unittest.TestCase):
             {"authentication", "tenant_isolation", "database", "task_queue"},
         )
         self.assertTrue(all(value == "not_implemented" for value in body["checks"].values()))
+
+    def test_current_user_requires_bearer_authentication(self):
+        response = self.client.get("/v1/me")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers["www-authenticate"], "Bearer")
+
+    def test_current_user_returns_only_verified_identity(self):
+        async def verified_user():
+            return AuthenticatedUser(id="verified-user-123")
+
+        app.dependency_overrides[require_authenticated_user] = verified_user
+        try:
+            response = self.client.get("/v1/me")
+        finally:
+            app.dependency_overrides.pop(require_authenticated_user, None)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"user_id": "verified-user-123"})
 
     def test_api_docs_are_not_exposed_by_default(self):
         for path in ("/docs", "/redoc", "/openapi.json"):
