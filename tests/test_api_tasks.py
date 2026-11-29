@@ -45,6 +45,7 @@ class TaskIntakeApiTests(unittest.TestCase):
         def handler(request):
             seen["method"] = request.method
             seen["path"] = request.url.path
+            seen["query"] = request.url.query.decode()
             seen["authorization"] = request.headers.get("authorization")
             seen["apikey"] = request.headers.get("apikey")
             seen["prefer"] = request.headers.get("prefer")
@@ -74,6 +75,7 @@ class TaskIntakeApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(seen["method"], "POST")
         self.assertEqual(seen["path"], "/rest/v1/organization_tasks")
+        self.assertIn("select=id%2Corganization_id%2Ctitle%2Crequested_departments%2Cstatus%2Ccreated_at", seen["query"])
         self.assertEqual(seen["authorization"], "Bearer verified-access-token")
         self.assertEqual(seen["apikey"], "sb_publishable_test")
         self.assertEqual(seen["prefer"], "return=representation")

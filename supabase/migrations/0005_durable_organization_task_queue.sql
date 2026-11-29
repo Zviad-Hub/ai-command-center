@@ -34,7 +34,7 @@ security definer
 set search_path = pg_catalog, public
 as $$
 begin
-    if p_lease_seconds < 30 or p_lease_seconds > 3600 then
+    if p_lease_seconds is null or p_lease_seconds < 30 or p_lease_seconds > 3600 then
         raise exception 'invalid lease duration' using errcode = '22023';
     end if;
 
@@ -93,7 +93,7 @@ declare
     task_row public.organization_tasks%rowtype;
     next_status text;
 begin
-    if p_retry_delay_seconds < 1 or p_retry_delay_seconds > 3600 then
+    if p_retry_delay_seconds is null or p_retry_delay_seconds < 1 or p_retry_delay_seconds > 3600 then
         raise exception 'invalid retry delay' using errcode = '22023';
     end if;
     if p_success and (p_result is null or jsonb_typeof(p_result) <> 'object'

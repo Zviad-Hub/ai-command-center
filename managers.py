@@ -106,7 +106,8 @@ class DepartmentManager:
                     context={
                         "original_task": context.get("original_task", task),
                         "department_mission": context.get("department_mission", task),
-                        "previous_results": context.get("previous_results", [])
+                        "previous_results": context.get("previous_results", []),
+                        "disable_workspace_access": context.get("disable_workspace_access") is True,
                     }
                 )
 

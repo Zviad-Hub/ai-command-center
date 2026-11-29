@@ -139,7 +139,7 @@ def save_tasks(tasks):
                 pass
 
 
-def submit_task(ceo_task, *, persist=True):
+def submit_task(ceo_task, *, persist=True, requested_departments=None, allow_system_health_check=True, disable_workspace_access=False):
 
     ceo_task = str(ceo_task or "").strip()
 
@@ -152,7 +152,7 @@ def submit_task(ceo_task, *, persist=True):
         is_system_health_check,
         run_media_audit_health_check,
     )
-    if is_system_health_check(ceo_task):
+    if allow_system_health_check and is_system_health_check(ceo_task):
         record = run_media_audit_health_check(ceo_task)
         if persist:
             tasks = load_tasks()
@@ -176,6 +176,18 @@ def submit_task(ceo_task, *, persist=True):
         for department in departments
         if department in VALID_DEPARTMENTS
     ))
+
+    if requested_departments is not None:
+        if not isinstance(requested_departments, (list, tuple)):
+            raise ValueError("Requested departments must be a list.")
+        if any(not isinstance(department, str) for department in requested_departments):
+            raise ValueError("Requested departments must be department names.")
+        if len(requested_departments) != len(set(requested_departments)):
+            raise ValueError("Requested departments must not contain duplicates.")
+        if any(department not in VALID_DEPARTMENTS for department in requested_departments):
+            raise ValueError("Requested departments contain an unsupported department.")
+        if requested_departments:
+            departments = list(requested_departments)
 
     if not departments:
         departments = ["technical"]
@@ -204,7 +216,8 @@ def submit_task(ceo_task, *, persist=True):
             "department_mission": mission,
             # Managers receive an isolated snapshot: a later department must
             # never be able to mutate an earlier department's recorded result.
-            "previous_results": deepcopy(results)
+            "previous_results": deepcopy(results),
+            "disable_workspace_access": disable_workspace_access is True,
         }
 
         try:

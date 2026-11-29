@@ -255,7 +255,10 @@ def run_technical_department(task, context=None):
     context_data = dict(context_data)
     workspace_inventory = []
     workspace_status = "NOT_CONFIGURED"
-    if os.getenv("AI_COMMAND_CENTER_WORKSPACE", "").strip():
+    if (
+        not context_data.get("disable_workspace_access", False)
+        and os.getenv("AI_COMMAND_CENTER_WORKSPACE", "").strip()
+    ):
         try:
             inventory_result = list_files(limit=100)
             workspace_inventory = inventory_result.get("files", [])
