@@ -59,6 +59,11 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 - Authenticated `DELETE /v1/organizations/{organization_id}/members/{user_id}`:
   owners may remove admins/members; admins may remove members only; nobody can
   remove the owner or themselves through this endpoint.
+- PostgreSQL migration `0004_organization_task_intake.sql`: tenant-scoped task submissions with RLS; customers can create/list tasks but cannot update or delete them.
+- PostgreSQL migration `0005_durable_organization_task_queue.sql`: atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, retry counters/scheduling, stale-claim rejection, and service-role-only completion RPCs. Customer JWTs cannot read worker result JSON or queue coordination fields.
+- Authenticated `POST /v1/organizations/{organization_id}/tasks` and `GET /v1/organizations/{organization_id}/tasks`; creation reports that execution is not started until a worker claims it.
+- Independent `worker.py` process: polls the queue with a server-only service-role credential, runs Director/department orchestration without local JSON persistence, honors customer-selected departments, stores bounded results, and records safe retryable failures.
+- SaaS worker execution explicitly disables access to the shared local Technical workspace. Tenant file access remains unavailable until private tenant-scoped object storage/workspaces are implemented.
 - PostgreSQL CI integration tests cover cross-tenant visibility, owner-only
   role changes, administrator restrictions, owner protection, and direct-write
   denial.
@@ -88,9 +93,9 @@ development server publicly.
   and owner transfer.
 - Application-level rate limiting, abuse monitoring, and CAPTCHA policy for
   public auth endpoints; configure these before public exposure.
-- Customer task submission API or browser UI.
-- Durable scheduler, worker queue, Redis, private object storage, and
-  production persistence for agent tasks.
+- Customer task submission UI, task status/result UI, and a tenant-authorized result retrieval API.
+- Production worker deployment, service-role secret provisioning/rotation, lease renewal for jobs exceeding the one-hour lease, worker scaling, operational alerts, and end-to-end concurrency/load testing.
+- Private tenant-scoped object storage/workspaces, upload validation, retention, and production persistence for customer files.
 - Live DNS resolution, persistent DNS challenges, and Pentester customer flow.
 - Telegram, WhatsApp, and email delivery.
 - Billing, usage/cost metering, quotas, production deployment, monitoring,
