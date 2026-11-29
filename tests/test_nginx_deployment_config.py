@@ -40,6 +40,12 @@ class NginxDeploymentConfigTests(unittest.TestCase):
         self.assertIn('"$request_method $uri $server_protocol"', self.config)
         self.assertNotIn('"$request"', self.config)
 
+    def test_rate_limit_units_use_supported_nginx_syntax(self):
+        self.assertNotIn("r/h", self.config)
+        for line in self.config.splitlines():
+            if line.strip().startswith("limit_req_zone "):
+                self.assertRegex(line, r"rate=\d+(?:\.\d+)?r/(?:s|m);$")
+
     def test_tls_and_rate_limit_status_are_explicit(self):
         self.assertIn("ssl_protocols TLSv1.2 TLSv1.3;", self.config)
         self.assertIn("limit_req_status 429;", self.config)
