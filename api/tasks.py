@@ -316,9 +316,10 @@ async def get_organization_usage(
         "priced_event_count": priced_event_count,
         "unpriced_event_count": unpriced_event_count,
         "cost_complete": cost_complete,
+        "cost_basis": "published_token_list_price_estimate",
         "cost_usd": format(total_cost, ".12f") if cost_complete else None,
         "cost_note": (
-            "Cost is calculated from the versioned provider price book."
+            "Estimated from published token list prices; provider invoices may differ due to discounts, caching, taxes, or non-token services."
             if cost_complete
             else "Some provider/model combinations have no verified price; total monetary cost is incomplete."
         ),
