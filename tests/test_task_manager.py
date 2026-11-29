@@ -165,6 +165,42 @@ class TaskManagerTests(unittest.TestCase):
             }
         )
 
+    def test_worker_can_override_director_routing_with_customer_departments(self):
+        route_plan = {
+            "departments": ["media"],
+            "missions": {
+                "finance": "Prepare the requested financial analysis.",
+                "audit": "Audit the financial analysis.",
+            },
+        }
+        finance_manager = Mock()
+        finance_manager.receive_task.return_value = {
+            "department": "finance", "status": "REVIEW_REQUIRED"
+        }
+        audit_manager = Mock()
+        audit_manager.receive_task.return_value = {
+            "department": "audit", "status": "REVIEW_REQUIRED"
+        }
+        with patch("task_manager.route_task", return_value=route_plan), \
+             patch("task_manager.get_manager", side_effect=[finance_manager, audit_manager]), \
+             patch("task_manager.audit_organization_task", return_value={
+                 "status": "REVIEW_REQUIRED", "department_checks": []
+             }), \
+             patch("task_manager.run_semantic_alignment_audit", return_value={
+                 "status": "UNAVAILABLE", "human_review_required": True
+             }), \
+             patch("task_manager.load_tasks"), patch("task_manager.save_tasks"):
+            record = submit_task(
+                "Prepare a financial analysis and audit it.",
+                persist=False,
+                requested_departments=["finance", "audit"],
+                allow_system_health_check=False,
+            )
+
+        self.assertEqual(record["departments"], ["finance", "audit"])
+        finance_manager.receive_task.assert_called_once()
+        audit_manager.receive_task.assert_called_once()
+
     def test_worker_execution_can_skip_local_file_persistence(self):
         route_plan = {
             "departments": ["technical"],
