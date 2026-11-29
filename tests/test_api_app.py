@@ -75,6 +75,9 @@ class ApiHealthTests(unittest.TestCase):
         stylesheet = self.client.get("/static/styles.css")
         self.assertEqual(script.status_code, 200)
         self.assertIn("apiRequest", script.text)
+        self.assertNotIn("innerHTML", script.text)
+        self.assertNotIn("localStorage", script.text)
+        self.assertNotIn("sessionStorage", script.text)
         self.assertEqual(stylesheet.status_code, 200)
         self.assertIn("--surface", stylesheet.text)
 
