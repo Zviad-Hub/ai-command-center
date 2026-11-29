@@ -39,6 +39,15 @@ TOKEN_LIMITS = {
 }
 
 
+def _usage_agent_label(system_prompt):
+    """Keep only a short role label from the system prompt, never prompt content."""
+    first_line = str(system_prompt or "").strip().splitlines()[0][:160]
+    match = re.match(r"^(?:you are|role:)\\s*(.+)$", first_line, re.IGNORECASE)
+    label = match.group(1) if match else first_line
+    label = re.sub(r"[^a-zA-Z0-9_-]+", "_", label.lower()).strip("_")
+    return label[:80] or "agent"
+
+
 def detect_token_limit(system_prompt):
 
     prompt = str(system_prompt or "").lower()
@@ -179,6 +188,7 @@ def _ask_fallback_provider(system_prompt, user_prompt, token_limit, config):
     record_provider_usage(
         provider=name,
         model=result.get("model") or model,
+        agent=_usage_agent_label(system_prompt),
         usage=usage,
         request_id=result.get("id"),
     )
@@ -449,6 +459,7 @@ def ask_ai(system_prompt, user_prompt):
             record_provider_usage(
                 provider="groq",
                 model=result.get("model") or GROQ_MODEL,
+                agent=_usage_agent_label(system_prompt),
                 usage=usage,
                 request_id=result.get("id"),
             )
