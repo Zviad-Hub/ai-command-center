@@ -72,6 +72,7 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 - Authenticated `GET /v1/organizations/{organization_id}/tasks/{task_id}/result`: returns a task result only when PostgreSQL RLS confirms membership in the task's organization; unknown or cross-tenant tasks both return 404.
 - Independent `worker.py` process: polls the queue with a server-only service-role credential, runs Director/department orchestration without local JSON persistence, honors customer-selected departments, stores bounded results, and records safe retryable failures.
 - PostgreSQL migration `0010_tenant_ai_usage_metering.sql` records provider-reported prompt/completion token counts per task in an idempotent, tenant-isolated ledger. The trusted worker persists usage before task completion; authenticated organization members can read aggregated usage through `GET /v1/organizations/{organization_id}/tasks/usage`.
+- PostgreSQL migration `0011_versioned_ai_model_pricing.sql` snapshots USD cost per provider call using effective-dated input/output token prices. The current price book includes Groq GPT-OSS 120B and Gemini 3.8 Flash; unknown models remain explicitly unpriced. Existing usage events retain their cost snapshot when future price versions are added.
 - SaaS worker execution explicitly disables access to the shared local Technical workspace. Tenant file access remains unavailable until private tenant-scoped object storage/workspaces are implemented.
 - PostgreSQL CI integration tests cover cross-tenant visibility, owner-only
   role changes, administrator restrictions, owner protection, and direct-write
@@ -132,7 +133,7 @@ development server publicly.
 - Private tenant-scoped object storage/workspaces, upload validation, retention, and production persistence for customer files.
 - Live DNS resolution, persistent DNS challenges, and Pentester customer flow.
 - Telegram, WhatsApp, and email delivery.
-- Billing, verified provider price book and monetary cost calculation, per-plan quotas, production deployment, monitoring,
+- Billing/subscription checkout, per-plan quotas, production deployment, monitoring,
   backup/restore drills, and incident response.
 
 ## Release gates
@@ -149,7 +150,7 @@ A public beta must not open until all of the following pass:
 5. Queue retry behavior, idempotency, and cancellation of unclaimed tasks are tested; cooperative cancellation of running work and scheduler recovery still require validation.
 6. Secret handling, rate limits, abuse controls, and audit logs are reviewed.
 7. Pentester asset verification and exact-scope approval are enforced server-side.
-8. Usage/cost metering and per-plan limits are enforced server-side.
+8. Token usage and versioned model cost snapshots are enforced server-side; per-plan quotas and subscription entitlements remain to be implemented.
 9. End-to-end tests cover signup through task completion and notifications.
 10. Deployment, monitoring, incident response, and privacy/legal materials are ready.
 
