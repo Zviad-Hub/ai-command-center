@@ -1,77 +1,114 @@
--- Integration checks for organization task RLS and immutable client records.
-begin;
+\set ON_ERROR_STOP on
+
+-- The auth fixture supplies these deterministic users for PostgreSQL CI.
+insert into auth.users (id) values
+    ('11111111-1111-4111-8111-111111111111'),
+    ('22222222-2222-4222-8222-222222222222')
+on conflict (id) do nothing;
+
+-- Seed two isolated tenants as the privileged migration/test role.
+reset role;
+insert into public.organizations (id, name, created_by)
+values
+    ('20000000-0000-4000-8000-000000000001', 'Task Org A', '11111111-1111-4111-8111-111111111111'),
+    ('20000000-0000-4000-8000-000000000002', 'Task Org B', '22222222-2222-4222-8222-222222222222')
+on conflict (id) do nothing;
+
+insert into public.organization_memberships (organization_id, user_id, role, status)
+values
+    ('20000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'owner', 'active'),
+    ('20000000-0000-4000-8000-000000000002', '22222222-2222-4222-8222-222222222222', 'owner', 'active')
+on conflict (organization_id, user_id) do nothing;
+
+-- Tenant A can create and read its own task.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+
+insert into public.organization_tasks (
+    id, organization_id, title, description, requested_departments
+)
+values (
+    '30000000-0000-4000-8000-000000000001',
+    '20000000-0000-4000-8000-000000000001',
+    'Private task A',
+    'A task visible only inside organization A.',
+    array['finance']
+);
 
 do $$
 declare
-    org_a uuid;
-    org_b uuid;
-    user_a uuid := '10000000-0000-4000-8000-000000000001';
-    user_b uuid := '10000000-0000-4000-8000-000000000002';
-    task_id uuid;
     visible_count integer;
 begin
-    insert into public.organizations (id, name, created_by)
-    values
-        ('20000000-0000-4000-8000-000000000001', 'Task Org A', user_a),
-        ('20000000-0000-4000-8000-000000000002', 'Task Org B', user_b)
-    on conflict (id) do nothing;
-
-    org_a := '20000000-0000-4000-8000-000000000001';
-    org_b := '20000000-0000-4000-8000-000000000002';
-
-    insert into public.organization_memberships (organization_id, user_id, role, status)
-    values
-        (org_a, user_a, 'owner', 'active'),
-        (org_b, user_b, 'owner', 'active')
-    on conflict (organization_id, user_id) do nothing;
-
-    perform set_config('request.jwt.claim.sub', user_a::text, true);
-    perform set_config('request.jwt.claim.role', 'authenticated', true);
-    set local role authenticated;
-
-    insert into public.organization_tasks (
-        organization_id, title, description, requested_departments
-    )
-    values (
-        org_a, 'Private task A', 'A task visible only inside organization A.', array['finance']
-    )
-    returning id into task_id;
-
     select count(*) into visible_count
     from public.organization_tasks
-    where organization_id = org_b;
+    where organization_id = '20000000-0000-4000-8000-000000000001';
 
-    if visible_count <> 0 then
-        raise exception 'cross-tenant task visibility was not blocked';
+    if visible_count <> 1 then
+        raise exception 'tenant A cannot read its own task';
     end if;
 
-    reset role;
-    perform set_config('request.jwt.claim.sub', user_b::text, true);
-    set local role authenticated;
-
     select count(*) into visible_count
     from public.organization_tasks
-    where id = task_id;
+    where organization_id = '20000000-0000-4000-8000-000000000002';
 
     if visible_count <> 0 then
-        raise exception 'organization B can read organization A task';
+        raise exception 'tenant A can read tenant B tasks';
+    end if;
+end;
+$$;
+
+-- Tenant B cannot read or insert into tenant A.
+select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+
+do $$
+declare
+    visible_count integer;
+begin
+    select count(*) into visible_count
+    from public.organization_tasks
+    where id = '30000000-0000-4000-8000-000000000001';
+
+    if visible_count <> 0 then
+        raise exception 'tenant B can read tenant A task';
     end if;
 
     begin
         insert into public.organization_tasks (
-            organization_id, created_by, title, description
+            organization_id, title, description
         )
         values (
-            org_a, user_a, 'Unauthorized task', 'A user outside this organization must not create this.'
+            '20000000-0000-4000-8000-000000000001',
+            'Unauthorized task',
+            'A user outside this organization must not create this.'
         );
         raise exception 'cross-tenant task insert unexpectedly succeeded';
     exception
         when insufficient_privilege then null;
     end;
-
-    reset role;
-    raise notice 'organization task RLS checks passed';
 end;
 $$;
 
-rollback;
+-- Client roles cannot update or delete task records.
+do $$
+begin
+    begin
+        update public.organization_tasks
+        set title = 'tampered'
+        where id = '30000000-0000-4000-8000-000000000001';
+        raise exception 'direct task update unexpectedly succeeded';
+    exception
+        when insufficient_privilege then null;
+    end;
+
+    begin
+        delete from public.organization_tasks
+        where id = '30000000-0000-4000-8000-000000000001';
+        raise exception 'direct task delete unexpectedly succeeded';
+    exception
+        when insufficient_privilege then null;
+    end;
+end;
+$$;
+
+reset role;
+select 'organization task RLS checks passed' as result;
