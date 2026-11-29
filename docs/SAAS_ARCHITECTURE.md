@@ -65,7 +65,8 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 - PostgreSQL migration `0005_durable_organization_task_queue.sql`: atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, retry counters/scheduling, stale-claim rejection, and service-role-only completion RPCs. Customer JWTs cannot read worker result JSON or queue coordination fields.
 - PostgreSQL migration `0006_tenant_task_result_reads.sql`: grants tenant members read access to completed result JSON and safe error codes only through the existing organization-membership RLS policy; worker claim tokens and lease metadata remain private.
 - PostgreSQL migration `0007_renew_organization_task_lease.sql`: lets the trusted worker renew an unexpired lease only with its current claim token; stale or completed claims cannot be revived.
-- Authenticated `POST /v1/organizations/{organization_id}/tasks` and `GET /v1/organizations/{organization_id}/tasks`; creation reports that execution is not started until a worker claims it.
+- PostgreSQL migration `0008_idempotent_organization_task_intake.sql`: creates tasks through a membership-checked RPC, enforces a unique idempotency key per organization and creator, returns the original task for an identical retry, rejects key reuse with different content, and removes direct authenticated INSERT access.
+- Authenticated `POST /v1/organizations/{organization_id}/tasks` requires an `Idempotency-Key`; retries with the same key and payload return the original task. `GET /v1/organizations/{organization_id}/tasks` lists tenant-visible tasks.
 - Authenticated `GET /v1/organizations/{organization_id}/tasks/{task_id}/result`: returns a task result only when PostgreSQL RLS confirms membership in the task's organization; unknown or cross-tenant tasks both return 404.
 - Independent `worker.py` process: polls the queue with a server-only service-role credential, runs Director/department orchestration without local JSON persistence, honors customer-selected departments, stores bounded results, and records safe retryable failures.
 - SaaS worker execution explicitly disables access to the shared local Technical workspace. Tenant file access remains unavailable until private tenant-scoped object storage/workspaces are implemented.
@@ -142,7 +143,7 @@ A public beta must not open until all of the following pass:
 3. Every tenant-owned table has explicit grants and RLS policies, with
    cross-tenant denial tests.
 4. Database migrations, backups, restore drills, and retention policies exist.
-5. Queue retries, idempotency, cancellation, and scheduler recovery are tested.
+5. Queue retry behavior and idempotency are tested; cancellation and scheduler recovery still require implementation and validation.
 6. Secret handling, rate limits, abuse controls, and audit logs are reviewed.
 7. Pentester asset verification and exact-scope approval are enforced server-side.
 8. Usage/cost metering and per-plan limits are enforced server-side.
