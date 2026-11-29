@@ -185,7 +185,7 @@ $$;
 
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 
-do $
+do $quota_rls$
 declare
     visible_count integer;
 begin
@@ -202,7 +202,7 @@ begin
         raise exception 'public plan catalog is not correctly scoped';
     end if;
 end;
-$;
+$quota_rls$;
 
 reset role;
 select 'organization subscription and task quota checks passed' as result;
