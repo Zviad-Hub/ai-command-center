@@ -24,15 +24,13 @@ on conflict (organization_id, user_id) do nothing;
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 
-insert into public.organization_tasks (
-    id, organization_id, title, description, requested_departments
-)
-values (
-    '30000000-0000-4000-8000-000000000001',
+select id
+from public.create_organization_task(
     '20000000-0000-4000-8000-000000000001',
     'Private task A',
     'A task visible only inside organization A.',
-    array['finance']
+    array['finance'],
+    'tenant-a-task-key-000001'
 );
 
 do $$
@@ -66,7 +64,7 @@ declare
 begin
     select count(*) into visible_count
     from public.organization_tasks
-    where id = '30000000-0000-4000-8000-000000000001';
+    where title = 'Private task A';
 
     if visible_count <> 0 then
         raise exception 'tenant B can read tenant A task';
@@ -94,7 +92,7 @@ begin
     begin
         update public.organization_tasks
         set title = 'tampered'
-        where id = '30000000-0000-4000-8000-000000000001';
+        where title = 'Private task A';
         raise exception 'direct task update unexpectedly succeeded';
     exception
         when insufficient_privilege then null;

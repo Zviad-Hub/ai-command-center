@@ -10,6 +10,8 @@
     pollHandle: null,
     authMode: "login",
     loadingTasks: false,
+    taskSubmissionKey: null,
+    taskSubmissionFingerprint: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -352,10 +354,22 @@
         description: $("task-description").value.trim(),
         requested_departments: requestedDepartments,
       };
+      const fingerprint = JSON.stringify({ organization_id: state.organizationId, ...payload });
+      if (state.taskSubmissionFingerprint !== fingerprint || !state.taskSubmissionKey) {
+        state.taskSubmissionFingerprint = fingerprint;
+        state.taskSubmissionKey = globalThis.crypto?.randomUUID?.()
+          || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      }
       await apiRequest(
         `/v1/organizations/${encodeURIComponent(state.organizationId)}/tasks`,
-        { method: "POST", body: JSON.stringify(payload) }
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": state.taskSubmissionKey },
+          body: JSON.stringify(payload),
+        }
       );
+      state.taskSubmissionKey = null;
+      state.taskSubmissionFingerprint = null;
       $("task-title").value = "";
       $("task-description").value = "";
       document.querySelectorAll('input[name="department"]').forEach(input => { input.checked = false; });

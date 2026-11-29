@@ -16,7 +16,7 @@ TASK_ID = "22222222-2222-4222-8222-222222222222"
 
 class TaskIntakeApiTests(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(app)
+        self.client = TestClient(app, headers={"Idempotency-Key": "test-key-00000001"})
         self.env = patch.dict(
             os.environ,
             {"SUPABASE_URL": "https://example.supabase.co"},
@@ -48,7 +48,6 @@ class TaskIntakeApiTests(unittest.TestCase):
             seen["query"] = request.url.query.decode()
             seen["authorization"] = request.headers.get("authorization")
             seen["apikey"] = request.headers.get("apikey")
-            seen["prefer"] = request.headers.get("prefer")
             seen["body"] = request.read().decode()
             return httpx.Response(
                 201,
@@ -59,6 +58,7 @@ class TaskIntakeApiTests(unittest.TestCase):
                     "requested_departments": ["finance", "business"],
                     "status": "submitted",
                     "created_at": "2026-11-29T00:00:00+00:00",
+                    "replayed": False,
                 }],
             )
 
@@ -74,15 +74,51 @@ class TaskIntakeApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(seen["method"], "POST")
-        self.assertEqual(seen["path"], "/rest/v1/organization_tasks")
-        self.assertIn("select=id%2Corganization_id%2Ctitle%2Crequested_departments%2Cstatus%2Ccreated_at", seen["query"])
+        self.assertEqual(seen["path"], "/rest/v1/rpc/create_organization_task")
+        self.assertIn('"p_idempotency_key":"test-key-00000001"', seen["body"])
         self.assertEqual(seen["authorization"], "Bearer verified-access-token")
         self.assertEqual(seen["apikey"], "sb_publishable_test")
-        self.assertEqual(seen["prefer"], "return=representation")
+        self.assertIn("p_organization_id", seen["body"])
         self.assertNotIn("created_by", seen["body"])
         self.assertEqual(response.json()["execution"], "not_started")
         self.assertEqual(response.json()["task"]["id"], TASK_ID)
 
+    def test_create_task_returns_existing_record_for_idempotent_replay(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[{
+                "id": TASK_ID,
+                "organization_id": ORG_ID,
+                "title": "Prepare quarterly analysis",
+                "requested_departments": ["finance"],
+                "status": "running",
+                "created_at": "2026-11-29T00:00:00+00:00",
+                "replayed": True,
+            }])
+        )
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "Prepare quarterly analysis",
+                "description": "Analyze the provided quarterly business figures.",
+                "requested_departments": ["finance"],
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["task"]["id"], TASK_ID)
+        self.assertTrue(response.json()["idempotent_replay"])
+        self.assertEqual(response.json()["execution"], "already_recorded")
+
+    def test_create_task_requires_an_idempotency_key(self):
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            headers={"Idempotency-Key": ""},
+            json={
+                "title": "Prepare analysis",
+                "description": "Analyze the provided business figures carefully.",
+                "requested_departments": [],
+            },
+        )
+        self.assertEqual(response.status_code, 422)
     def test_create_task_rejects_unknown_department(self):
         response = self.client.post(
             f"/v1/organizations/{ORG_ID}/tasks",
