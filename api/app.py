@@ -57,7 +57,7 @@ async def readiness() -> JSONResponse:
         content={
             "status": "not_ready",
             "checks": {
-                "authentication": "not_implemented",
+                "authentication": "integration_added_not_production_configured",
                 "tenant_isolation": "not_implemented",
                 "database": "not_implemented",
                 "task_queue": "not_implemented",
