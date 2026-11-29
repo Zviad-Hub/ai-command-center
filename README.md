@@ -354,7 +354,7 @@ implementation plan and current limitations.
 
 ## Development status
 
-This is an actively developed project. The latest offline GitHub Actions validation passed **350 automated tests** and the Director routing stress scorecard at **10/10**. Coverage includes Director routing, Task Manager orchestration, Technical Manager planning and safe workspace evidence handoff, Technical Workbench path/approval/backup/test safeguards, independent-review gates, Finance/Business/Tenders specialist workflows, Pentester safety controls, and provider/workflow error redaction. These deterministic tests validate software behavior and report structure, not factual accuracy or the live quality of every AI provider. The live AI department suite remains an explicit opt-in because it consumes API quota; provider health is checked before department calls.
+This is an actively developed project. The latest offline GitHub Actions validation passed **401 automated tests** and the Director routing stress scorecard at **10/10**. Coverage includes Director routing, Task Manager orchestration, Technical Manager planning and safe workspace evidence handoff, Technical Workbench path/approval/backup/test safeguards, independent-review gates, Finance/Business/Tenders specialist workflows, Pentester safety controls, and provider/workflow error redaction. These deterministic tests validate software behavior and report structure, not factual accuracy or the live quality of every AI provider. The live AI department suite remains an explicit opt-in because it consumes API quota; provider health is checked before department calls.
 
 When contributing:
 
