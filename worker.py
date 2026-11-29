@@ -20,6 +20,7 @@ from uuid import UUID
 import httpx
 
 from task_manager import VALID_DEPARTMENTS, submit_task
+from usage_meter import begin_usage_context, get_usage_events, reset_usage_context
 
 logger = logging.getLogger("ai_command_center.worker")
 MAX_RESULT_BYTES = 1_000_000
@@ -150,6 +151,23 @@ class SupabaseQueueClient:
             raise QueueServiceError("Queue returned an invalid completion response.")
         return response
 
+    def record_usage(self, organization_id: str, task_id: str,
+                     events: list[dict[str, Any]]) -> int:
+        """Persist provider-reported usage before a task is marked complete."""
+        if not events:
+            return 0
+        response = self._rpc(
+            "record_organization_task_usage",
+            {
+                "p_organization_id": organization_id,
+                "p_task_id": task_id,
+                "p_events": events,
+            },
+        )
+        if isinstance(response, bool) or not isinstance(response, int) or response < 0:
+            raise QueueServiceError("Usage ledger returned an invalid insert count.")
+        return response
+
 
 def _validate_claim(task: dict[str, Any]) -> tuple[str, str, str, list[str]]:
     try:
@@ -219,8 +237,12 @@ def process_one(queue: SupabaseQueueClient) -> bool:
     claim_token = None
     heartbeat_stop = threading.Event()
     heartbeat_thread = None
+    usage_context_token = None
+    organization_id = None
     try:
         task_id, claim_token, description, departments = _validate_claim(task)
+        organization_id = str(UUID(str(task.get("organization_id"))))
+        usage_context_token = begin_usage_context()
         heartbeat_thread = threading.Thread(
             target=_lease_heartbeat_loop,
             args=(queue, task_id, claim_token, heartbeat_stop),
@@ -236,6 +258,11 @@ def process_one(queue: SupabaseQueueClient) -> bool:
             allow_system_health_check=False,
             disable_workspace_access=True,
         )
+        usage_events = get_usage_events()
+        if usage_events:
+            queue.record_usage(organization_id, task_id, usage_events)
+        reset_usage_context(usage_context_token)
+        usage_context_token = None
         _stop_lease_heartbeat(heartbeat_stop, heartbeat_thread)
         heartbeat_thread = None
 
@@ -265,6 +292,18 @@ def process_one(queue: SupabaseQueueClient) -> bool:
     except Exception as exc:
         _stop_lease_heartbeat(heartbeat_stop, heartbeat_thread)
         heartbeat_thread = None
+        usage_record_failed = False
+        if usage_context_token is not None:
+            pending_usage = get_usage_events()
+            try:
+                if pending_usage and organization_id is not None and task_id != "unknown":
+                    queue.record_usage(organization_id, task_id, pending_usage)
+            except Exception:
+                usage_record_failed = True
+                logger.error("Could not persist provider usage; task_id=%s", task_id)
+            finally:
+                reset_usage_context(usage_context_token)
+                usage_context_token = None
         # Do not log task contents, provider messages, or credentials.
         logger.error(
             "Task execution failed; task_id=%s error_type=%s",
@@ -277,7 +316,7 @@ def process_one(queue: SupabaseQueueClient) -> bool:
                     task_id,
                     claim_token,
                     success=False,
-                    error_code="WORKER_EXECUTION_FAILED",
+                    error_code="USAGE_METERING_FAILED" if usage_record_failed else "WORKER_EXECUTION_FAILED",
                 )
                 logger.warning(
                     "Task failure recorded; task_id=%s state=%s",

@@ -10,6 +10,7 @@
     pollHandle: null,
     authMode: "login",
     loadingTasks: false,
+    loadingUsage: false,
     taskSubmissionKey: null,
     taskSubmissionFingerprint: null,
   };
@@ -46,6 +47,7 @@
     $("logout-button").classList.add("hidden");
     $("auth-password").value = "";
     $("tasks-list").replaceChildren();
+    $("usage-summary").replaceChildren();
     showMessage(authMessage, "სესია დასრულდა. ხელახლა შედი სისტემაში.");
   }
 
@@ -285,6 +287,73 @@
       if (!silent) showGlobal(error.message, true);
     } finally {
       state.loadingTasks = false;
+      void loadUsage(true);
+    }
+  }
+
+  async function loadUsage(silent = true) {
+    if (!state.organizationId || state.loadingUsage) return;
+    const organizationId = state.organizationId;
+    state.loadingUsage = true;
+    try {
+      const payload = await apiRequest(
+        `/v1/organizations/${encodeURIComponent(organizationId)}/tasks/usage?limit=1000`
+      );
+      if (state.organizationId !== organizationId) return;
+      const container = $("usage-summary");
+      container.replaceChildren();
+
+      const number = (value) => new Intl.NumberFormat("ka-GE").format(value || 0);
+      const total = document.createElement("p");
+      total.className = "usage-total";
+      total.textContent = `${number(payload.totals?.total_tokens)} ტოკენი სულ`;
+      container.append(total);
+
+      const breakdown = (heading, values) => {
+        const section = document.createElement("div");
+        section.className = "usage-breakdown";
+        const title = document.createElement("h3");
+        title.textContent = heading;
+        section.append(title);
+        const entries = Object.entries(values || {}).sort(
+          (a, b) => (b[1]?.total_tokens || 0) - (a[1]?.total_tokens || 0)
+        );
+        if (!entries.length) {
+          const empty = document.createElement("p");
+          empty.className = "muted";
+          empty.textContent = "მონაცემები ჯერ არ არის.";
+          section.append(empty);
+        } else {
+          for (const [name, stats] of entries) {
+            const line = document.createElement("p");
+            line.className = "usage-line";
+            line.textContent = `${name.replaceAll("_", " ")} — ${number(stats.total_tokens)} ტოკენი · ${number(stats.requests)} მოთხოვნა`;
+            section.append(line);
+          }
+        }
+        container.append(section);
+      };
+
+      breakdown("პროვაიდერები", payload.by_provider);
+      breakdown("AI აგენტები", payload.by_agent);
+
+      const note = document.createElement("p");
+      note.className = "footnote";
+      note.textContent = payload.cost_note || "ფულადი ღირებულება ჯერ არ არის დათვლილი.";
+      container.append(note);
+      if (payload.truncated) {
+        const warning = document.createElement("p");
+        warning.className = "footnote";
+        warning.textContent = "ნაჩვენებია ბოლო 1,000 ჩანაწერი; სრული ისტორია შეზღუდულია.";
+        container.append(warning);
+      }
+    } catch (error) {
+      if (!silent) showGlobal(error.message, true);
+    } finally {
+      state.loadingUsage = false;
+      if (state.organizationId && state.organizationId !== organizationId) {
+        void loadUsage(true);
+      }
     }
   }
 
@@ -406,6 +475,7 @@
   });
 
   $("refresh-tasks").addEventListener("click", () => loadTasks());
+  $("refresh-usage").addEventListener("click", () => loadUsage(false));
   $("close-result").addEventListener("click", () => $("result-dialog").classList.add("hidden"));
   $("result-dialog").addEventListener("click", (event) => {
     if (event.target === $("result-dialog")) $("result-dialog").classList.add("hidden");
