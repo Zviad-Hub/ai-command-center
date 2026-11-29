@@ -61,6 +61,23 @@ class ApiHealthTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"user_id": "verified-user-123"})
 
+    def test_customer_dashboard_and_assets_are_served_with_same_origin_csp(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("AI Command Center", response.text)
+        policy = response.headers["content-security-policy"]
+        self.assertIn("script-src 'self'", policy)
+        self.assertIn("style-src 'self'", policy)
+        self.assertNotIn("unsafe-inline", policy)
+        self.assertNotIn("unsafe-eval", policy)
+
+        script = self.client.get("/static/app.js")
+        stylesheet = self.client.get("/static/styles.css")
+        self.assertEqual(script.status_code, 200)
+        self.assertIn("apiRequest", script.text)
+        self.assertEqual(stylesheet.status_code, 200)
+        self.assertIn("--surface", stylesheet.text)
+
     def test_api_docs_are_not_exposed_by_default(self):
         for path in ("/docs", "/redoc", "/openapi.json"):
             with self.subTest(path=path):
