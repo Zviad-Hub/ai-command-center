@@ -372,8 +372,8 @@ checkout remains disabled by default (`BILLING_WEBHOOK_ENABLED=false`).
 
 Configure `AUTH_REDIRECT_URL` to the exact `/auth/confirm` URL and add
 it to the Supabase Auth redirect allow list. In the Supabase email templates,
-use `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup`
-for signup confirmation and the same URL with `type=recovery` for password
+use `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=signup`
+for signup confirmation and the same `{{ .RedirectTo }}` URL with `type=recovery` for password
 reset. Configure SMTP and test both email flows before inviting real users.
 See [Supabase Auth email configuration](docs/SAAS_ARCHITECTURE.md#supabase-auth-email-configuration).
 
