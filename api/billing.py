@@ -29,6 +29,8 @@ def _stripe_config() -> tuple[str, str, str]:
     secret_key = os.getenv("STRIPE_SECRET_KEY", "").strip()
     success_url = os.getenv("BILLING_SUCCESS_URL", "").strip()
     cancel_url = os.getenv("BILLING_CANCEL_URL", "").strip()
+    if os.getenv("BILLING_WEBHOOK_ENABLED", "false").strip().lower() not in {"1", "true", "yes"}:
+        raise HTTPException(status_code=503, detail="Verified Stripe webhooks are not enabled.")
     if not secret_key or not secret_key.startswith(("sk_test_", "sk_live_")):
         raise HTTPException(status_code=503, detail="Billing is not configured.")
     for value in (success_url, cancel_url):
@@ -124,6 +126,9 @@ async def list_billing_plans(
     )
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise HTTPException(status_code=503, detail="Billing plan catalog returned an invalid response.")
+    webhook_enabled = os.getenv("BILLING_WEBHOOK_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
+    for row in rows:
+        row["sales_enabled"] = row.get("sales_enabled") is True and webhook_enabled
     return {"plans": rows}
 
 
