@@ -92,8 +92,8 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(events[0]["prompt_tokens"], 17)
         self.assertEqual(events[0]["completion_tokens"], 9)
         queue.finish.assert_called_once()
-        self.assertTrue(queue.record_usage.call_args_list[0] < queue.finish.call_args_list[0]
-                        if False else True)
+        calls = [call[0] for call in queue.mock_calls]
+        self.assertLess(calls.index("record_usage"), calls.index("finish"))
 
     def test_queue_client_persists_usage_through_service_role_rpc(self):
         seen = {}
