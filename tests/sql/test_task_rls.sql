@@ -20,6 +20,23 @@ values
     ('20000000-0000-4000-8000-000000000002', '22222222-2222-4222-8222-222222222222', 'owner', 'active')
 on conflict (organization_id, user_id) do nothing;
 
+-- Give the shared tenant RLS fixtures generous test-only quotas so later
+-- independent SQL tests do not consume one another's Free-plan allowance.
+insert into public.ai_subscription_plans (
+    plan_code, display_name, monthly_price_usd,
+    monthly_task_limit, concurrent_task_limit, is_public, sales_enabled
+) values (
+    'test_unlimited', 'Test Unlimited', 0, 1000, 100, false, false
+)
+on conflict (plan_code) do nothing;
+
+update public.organization_subscriptions
+set plan_code = 'test_unlimited'
+where organization_id in (
+    '20000000-0000-4000-8000-000000000001',
+    '20000000-0000-4000-8000-000000000002'
+);
+
 -- Tenant A can create and read its own task.
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
