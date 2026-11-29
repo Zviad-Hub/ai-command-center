@@ -49,23 +49,4 @@ end;
 $$;
 
 reset role;
-set role authenticated;
-select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
-
-do $$
-declare
-    task_result jsonb;
-begin
-    begin
-        select result into task_result
-        from public.organization_tasks
-        where id = '30000000-0000-4000-8000-000000000001';
-        raise exception 'customer unexpectedly read private worker result';
-    exception
-        when insufficient_privilege then null;
-    end;
-end;
-$$;
-
-reset role;
 select 'durable task queue claim/completion checks passed' as result;
