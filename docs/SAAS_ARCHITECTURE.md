@@ -67,7 +67,7 @@ browser or expose it to customers. Keep real `.env` values out of Git.
 Install the repository requirements, then start the API from the repository root:
 
 ```bash
-uvicorn api.app:app --host 127.0.0.1 --port 8000
+uvicorn api.app:app --env-file .env --host 127.0.0.1 --port 8000
 ```
 
 Check `http://127.0.0.1:8000/health/live` for process liveness. The readiness
