@@ -4,118 +4,107 @@
 
 The commercial product is a multi-tenant browser application. Customers use one
 account and one subscription; provider credentials remain operator-managed and
-are never requested from customers. The AI Director coordinates the seven
-existing departments (Media, Tenders, Finance, Business, Pentester, Technical,
-and Audit).
+are never requested from customers. The AI Director coordinates seven
+departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 
 ## Target service topology
 
 1. Responsive web client.
-2. FastAPI gateway with **Supabase Auth** as the initial managed identity
-   provider. The API validates bearer tokens with the Auth server; customers do
-   not provide model-provider credentials.
+2. FastAPI gateway with Supabase Auth as the managed identity provider.
 3. Supabase PostgreSQL with tenant membership and Row Level Security (RLS).
-   Customer-facing database access must run under the customer's verified JWT
-   so RLS applies; privileged service credentials are restricted to isolated
-   worker operations and never sent to the browser.
+   Customer-facing database requests carry the verified customer's JWT so RLS
+   applies. Service-role credentials must never reach a browser or customer.
 4. AI Director and department orchestration layer.
 5. Durable task queue and scheduler with retries, idempotency, and dead-letter
    handling.
-6. Object storage for private customer documents.
-7. Model gateway with operator-side provider secrets, fallback policy, token and
-   cost metering, and per-tenant quotas.
-8. Notification adapters for email, Telegram, and WhatsApp Business Platform.
+6. Private object storage for customer documents.
+7. Model gateway with operator-side provider secrets, fallback policy, token
+   and cost metering, and per-tenant quotas.
+8. Email, Telegram, and WhatsApp Business Platform notification adapters.
 9. Billing, subscription entitlements, observability, and support tooling.
 
-## Non-negotiable security boundaries
+## Security boundaries
 
-- Every customer-owned record is tenant-scoped on the server. Never accept a
-  tenant ID from a browser as proof of membership.
-- Authentication and authorization are enforced before any task is queued.
-- Database access uses tenant-aware queries and, where supported, row-level
-  security as defense in depth.
-- Provider keys are stored only in server-side secret management.
-- Private uploads use signed, short-lived access and malware/content validation.
-- Consequential actions remain behind explicit human approval and audit logs.
-- Pentester remains passive-only. DNS TXT verification proves DNS control for
-  that exact domain, not legal authority over unrelated infrastructure. No
-  active scanning or target connections are enabled by this foundation.
+- Never accept a tenant ID from a browser as proof of membership.
+- Authentication and authorization must precede task submission or queueing.
+- Customer-facing database access uses the caller's JWT and RLS.
+- Provider keys remain in server-side secret management.
+- Private uploads require short-lived signed access and content validation.
+- Consequential actions require explicit human approval and audit logs.
+- Pentester remains passive-only. DNS TXT proves control of that exact DNS
+  zone, not legal authority over unrelated infrastructure. No active scanning
+  or target connections are enabled by this foundation.
 
-## Implementation status
+## Implemented foundation
 
-### Foundation added in this change
+- FastAPI application with docs endpoints disabled by default.
+- Supabase Auth bearer-token verification through the Auth `/user` endpoint.
+  Invalid/expired tokens return 401; provider outages fail closed with 503.
+- Authenticated `GET /v1/me` returns only the verified user ID.
+- Conservative security response headers on API responses.
+- PostgreSQL migration `0001_tenant_core.sql`: organizations and memberships,
+  RLS policies, read-only client grants, and an atomic private organization
+  creation function deriving the owner from `auth.uid()`.
+- PostgreSQL migration `0002_organization_api_rpc.sql`: a narrow public RPC
+  wrapper for authenticated organization creation. The wrapper is
+  SECURITY INVOKER and delegates to the private SECURITY DEFINER function.
+- Authenticated `GET /v1/organizations` reads through the caller's JWT and
+  relies on database RLS to return only organizations the caller may see.
+- Authenticated `POST /v1/organizations` invokes the RPC using the caller's
+  JWT. The API does not accept or forward a caller-supplied owner/user ID.
+- PostgreSQL CI integration tests apply both migrations and verify two-user
+  tenant isolation, owner creation, and denial of direct client writes.
+- Liveness endpoint: `GET /health/live`. Readiness intentionally remains
+  HTTP 503 until production database, queue, and deployment configuration are
+  complete.
 
-- FastAPI application entry point.
-- Supabase Auth bearer-token verification against the configured Auth `/user`
-  endpoint; invalid tokens return 401 and provider outages fail closed with 503.
-- A minimal authenticated `GET /v1/me` endpoint returns only the verified user ID.
-- Liveness endpoint (`GET /health/live`).
-- Readiness endpoint (`GET /health/ready`) that intentionally returns HTTP 503
-  until authentication, tenant isolation, persistence, and queue integration
-  are implemented.
-- API documentation endpoints are disabled by default.
-- Conservative response headers are applied to API responses (no-sniff, frame denial, no-referrer, no-store, restrictive CSP, same-origin resource policy).
-- Automated tests for these safety properties.
-
-### Local smoke test
+## Local API smoke test
 
 Copy `.env.example` to `.env` and set `SUPABASE_URL` plus the project's
-`SUPABASE_PUBLISHABLE_KEY` to exercise `/v1/me`. The publishable key is not a
-service-role credential; never put a Supabase secret/service-role key in the
-browser or expose it to customers. Keep real `.env` values out of Git.
+`SUPABASE_PUBLISHABLE_KEY`. The publishable key is not a service-role
+credential. Never commit real values or expose a Supabase secret/service-role
+key to customers.
 
-Install the repository requirements, then start the API from the repository root:
+Install requirements and run from the repository root:
 
 ```bash
 uvicorn api.app:app --env-file .env --host 127.0.0.1 --port 8000
 ```
 
-Check `http://127.0.0.1:8000/health/live` for process liveness. The readiness
-endpoint intentionally returns HTTP 503 until the missing production controls
-are implemented. Do not expose this development server to the public internet.
+The API expects a valid Supabase access token in the Authorization Bearer
+header. Test `GET /v1/me`, `GET /v1/organizations`, and
+`POST /v1/organizations` with an authenticated session. Do not expose this
+development server publicly.
 
-### Not implemented yet (do not advertise as available)
+## Not implemented yet — do not advertise as available
 
-- Customer registration/login UI, password reset, or a configured Supabase project.
-- Tenant membership, roles, tenant-isolated database/RLS migrations, or billing.
+- Customer registration/login UI, password reset UI, and a configured
+  production Supabase project with verified email delivery.
+- Invitation flow, membership changes, role-management endpoints, and
+  organization administration UI.
 - Customer task submission API or browser UI.
-- Durable scheduler, worker queue, PostgreSQL, Redis, and object storage.
-- Live DNS resolution, persistent DNS challenges, or Pentester customer flow.
-- Telegram, WhatsApp, email delivery, or production deployment.
+- Durable scheduler, worker queue, Redis, private object storage, and
+  production-grade general-purpose persistence for agent tasks.
+- Live DNS resolution, persistent DNS challenges, and Pentester customer flow.
+- Telegram, WhatsApp, and email delivery.
+- Billing, usage/cost metering, quotas, production deployment, monitoring,
+  backup/restore drills, and incident response.
 
 ## Release gates
 
-A public beta must not be opened until all of the following pass:
+A public beta must not open until all of the following pass:
 
-1. Supabase Auth project, asymmetric signing keys, account recovery, and email
-   delivery are configured and verified.
-2. Tenant isolation has automated cross-tenant denial tests against PostgreSQL
-   RLS; all tenant-owned tables have explicit grants and policies.
+1. Supabase Auth project, signing-key configuration, account recovery, and
+   email delivery are configured and verified.
+2. Every tenant-owned table has explicit grants and RLS policies, with
+   cross-tenant denial tests.
 3. Database migrations, backups, restore drills, and retention policies exist.
 4. Queue retries, idempotency, cancellation, and scheduler recovery are tested.
 5. Secret handling, rate limits, abuse controls, and audit logs are reviewed.
-6. Pentester asset verification and exact-scope approval are server-side.
+6. Pentester asset verification and exact-scope approval are enforced server-side.
 7. Usage/cost metering and per-plan limits are enforced server-side.
 8. End-to-end tests cover signup through task completion and notifications.
 9. Deployment, monitoring, incident response, and privacy/legal materials are ready.
 
-A green unit-test workflow is necessary but does not by itself satisfy these
-release gates or prove that live AI outputs are factually correct.
-
-
-## Tenant identity schema (migration foundation)
-
-The first Supabase PostgreSQL migration is in
-`supabase/migrations/0001_tenant_core.sql`. It creates organizations and
-organization memberships, enables RLS on both tables, and grants authenticated
-clients read-only access. Organization creation is an atomic, authenticated
-database function: the owner identity is taken from `auth.uid()`, never from a
-browser-supplied user ID.
-
-Membership and role writes are deliberately not exposed to clients yet. There
-is no invitation flow, role-management endpoint, task API, or tenant data
-surface in this migration. The Python migration-contract tests check that the
-expected RLS/grant/function safeguards remain present; they are not a substitute
-for running the migration against a real Supabase PostgreSQL project and
-performing cross-tenant integration tests. Do not enable customer traffic until
-those database-level tests pass.
+A green CI workflow is necessary but does not prove live AI outputs are
+factually correct or that a production Supabase project is configured.
