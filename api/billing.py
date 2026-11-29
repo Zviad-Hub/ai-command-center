@@ -166,9 +166,6 @@ async def create_checkout_session(
     if plans[0].get("sales_enabled") is not True:
         raise HTTPException(status_code=409, detail="This plan is not available for purchase yet.")
 
-    price_id = _price_id_for_plan(payload.plan_code)
-    await _verify_stripe_price(price_id, plans[0].get("monthly_price_usd"), secret_key)
-
     subscriptions = await _request_supabase(
         request,
         user,
@@ -192,6 +189,9 @@ async def create_checkout_session(
             status_code=409,
             detail="The organization already has a paid subscription. Manage it in the billing portal.",
         )
+
+    price_id = _price_id_for_plan(payload.plan_code)
+    await _verify_stripe_price(price_id, plans[0].get("monthly_price_usd"), secret_key)
 
     metadata = {
         "organization_id": str(organization_id),
