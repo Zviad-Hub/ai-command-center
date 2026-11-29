@@ -11,6 +11,7 @@ begin
     first_result := public.apply_stripe_subscription_event(
         'evt_123456789012345678901234',
         'customer.subscription.updated',
+        '2026-11-29 00:00:00+00',
         repeat('a', 64),
         '20000000-0000-4000-8000-000000000001',
         'starter',
@@ -27,6 +28,7 @@ begin
     duplicate_result := public.apply_stripe_subscription_event(
         'evt_123456789012345678901234',
         'customer.subscription.updated',
+        '2026-11-29 00:00:00+00',
         repeat('a', 64),
         '20000000-0000-4000-8000-000000000001',
         'starter',
@@ -40,10 +42,28 @@ begin
         raise exception 'replayed Stripe event was not idempotent: %', duplicate_result;
     end if;
 
+    duplicate_result := public.apply_stripe_subscription_event(
+        'evt_323456789012345678901234',
+        'customer.subscription.updated',
+        '2026-11-28 00:00:00+00',
+        repeat('d', 64),
+        '20000000-0000-4000-8000-000000000001',
+        'pro',
+        'canceled',
+        'cus_123456789012345678901234',
+        'sub_123456789012345678901234',
+        '2026-11-29 00:00:00+00',
+        '2026-12-29 00:00:00+00'
+    );
+    if duplicate_result <> 'stale' then
+        raise exception 'out-of-order Stripe event was not ignored: %', duplicate_result;
+    end if;
+
     begin
         perform public.apply_stripe_subscription_event(
             'evt_123456789012345678901234',
             'customer.subscription.updated',
+            '2026-11-29 00:00:00+00',
             repeat('b', 64),
             '20000000-0000-4000-8000-000000000001',
             'starter',
@@ -81,8 +101,8 @@ begin
     select count(*) into event_count
     from public.stripe_webhook_events
     where event_id = 'evt_123456789012345678901234';
-    if event_count <> 1 then
-        raise exception 'Stripe webhook event was not recorded exactly once';
+    if event_count <> 2 then
+        raise exception 'Stripe webhook events were not recorded exactly once each';
     end if;
 end;
 $$;
@@ -96,6 +116,7 @@ begin
         perform public.apply_stripe_subscription_event(
             'evt_223456789012345678901234',
             'customer.subscription.updated',
+            '2026-11-29 00:00:00+00',
             repeat('c', 64),
             '20000000-0000-4000-8000-000000000001',
             'starter',
