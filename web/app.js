@@ -11,6 +11,7 @@
     authMode: "login",
     loadingTasks: false,
     loadingUsage: false,
+    loadingSubscription: false,
     taskSubmissionKey: null,
     taskSubmissionFingerprint: null,
   };
@@ -48,6 +49,7 @@
     $("auth-password").value = "";
     $("tasks-list").replaceChildren();
     $("usage-summary").replaceChildren();
+    $("subscription-summary").replaceChildren();
     showMessage(authMessage, "სესია დასრულდა. ხელახლა შედი სისტემაში.");
   }
 
@@ -288,6 +290,57 @@
     } finally {
       state.loadingTasks = false;
       void loadUsage(true);
+      void loadSubscription(true);
+    }
+  }
+
+  async function loadSubscription(silent = true) {
+    if (!state.organizationId || state.loadingSubscription) return;
+    const organizationId = state.organizationId;
+    state.loadingSubscription = true;
+    try {
+      const payload = await apiRequest(
+        `/v1/organizations/${encodeURIComponent(organizationId)}/subscription`
+      );
+      if (state.organizationId !== organizationId) return;
+
+      const container = $("subscription-summary");
+      container.replaceChildren();
+      const number = (value) => new Intl.NumberFormat("ka-GE").format(value || 0);
+      const plan = document.createElement("p");
+      plan.className = "subscription-plan";
+      plan.textContent = `${payload.plan.display_name} · ${payload.plan.monthly_price_usd} / თვე`;
+      container.append(plan);
+
+      const tasks = document.createElement("p");
+      tasks.className = "subscription-usage";
+      tasks.textContent = `დავალებები: ${number(payload.usage.monthly_tasks_used)} / ${number(payload.usage.monthly_task_limit)} · დარჩენილია ${number(payload.usage.monthly_tasks_remaining)}`;
+      container.append(tasks);
+
+      const active = document.createElement("p");
+      active.className = "subscription-usage";
+      active.textContent = `ერთდროულად აქტიური: ${number(payload.usage.active_tasks)} / ${number(payload.usage.concurrent_task_limit)}`;
+      container.append(active);
+
+      if (!payload.plan.sales_enabled && payload.plan.plan_code !== "free") {
+        const note = document.createElement("p");
+        note.className = "footnote";
+        note.textContent = "ამ პაკეტის შეძენა ჯერ არ არის ჩართული — გადახდის ინტეგრაცია მზადდება.";
+        container.append(note);
+      }
+      if (payload.usage.truncated) {
+        const warning = document.createElement("p");
+        warning.className = "footnote";
+        warning.textContent = "დავალებების ისტორია ლიმიტს აღწევს; გამოყენების სრული რაოდენობა შესაძლოა მეტი იყოს.";
+        container.append(warning);
+      }
+    } catch (error) {
+      if (!silent) showGlobal(error.message, true);
+    } finally {
+      state.loadingSubscription = false;
+      if (state.organizationId && state.organizationId !== organizationId) {
+        void loadSubscription(true);
+      }
     }
   }
 
