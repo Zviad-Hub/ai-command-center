@@ -2,10 +2,11 @@
 
 -- Create a task as tenant A, then write usage only through the trusted worker RPC.
 reset role;
+create temporary table usage_test_task (id uuid);
+grant select, insert on usage_test_task to authenticated, service_role;
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 
-create temporary table usage_test_task (id uuid);
 insert into usage_test_task
 select id
 from public.create_organization_task(
