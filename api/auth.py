@@ -34,6 +34,13 @@ def _provider_config() -> tuple[str, str]:
     publishable_key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
 
     parsed = urlparse(base_url)
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise AuthenticationProviderUnavailable(
+            "Authentication provider configuration is incomplete or invalid."
+        ) from exc
+
     if (
         parsed.scheme != "https"
         or not parsed.netloc
@@ -90,8 +97,14 @@ async def verify_supabase_access_token(
     A server-side Auth lookup is intentionally used rather than trusting
     decoded JWT claims. Provider outages fail closed with a 503-class error.
     """
-    if not isinstance(token, str) or not token.strip():
-        raise AuthenticationError("A bearer token is required.")
+    if (
+        not isinstance(token, str)
+        or not token
+        or token != token.strip()
+        or len(token) > 8192
+        or any(ord(character) < 33 or ord(character) > 126 for character in token)
+    ):
+        raise AuthenticationError("A valid bearer token is required.")
 
     base_url, publishable_key = _provider_config()
 
