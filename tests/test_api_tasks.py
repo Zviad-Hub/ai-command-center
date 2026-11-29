@@ -108,6 +108,53 @@ class TaskIntakeApiTests(unittest.TestCase):
         self.assertTrue(response.json()["idempotent_replay"])
         self.assertEqual(response.json()["execution"], "already_recorded")
 
+    def test_create_task_returns_rate_limit_when_monthly_quota_is_exhausted(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[{
+                "id": None,
+                "organization_id": ORG_ID,
+                "title": "Prepare quarterly analysis",
+                "requested_departments": ["finance"],
+                "status": None,
+                "created_at": None,
+                "replayed": False,
+                "quota_code": "MONTHLY_TASK_LIMIT",
+            }])
+        )
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "Prepare quarterly analysis",
+                "description": "Analyze the provided quarterly business figures.",
+                "requested_departments": ["finance"],
+            },
+        )
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("Monthly task limit", response.json()["detail"])
+
+    def test_create_task_returns_payment_required_for_inactive_subscription(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[{
+                "id": None,
+                "organization_id": ORG_ID,
+                "title": "Prepare quarterly analysis",
+                "requested_departments": [],
+                "status": None,
+                "created_at": None,
+                "replayed": False,
+                "quota_code": "SUBSCRIPTION_INACTIVE",
+            }])
+        )
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "Prepare quarterly analysis",
+                "description": "Analyze the provided quarterly business figures.",
+                "requested_departments": [],
+            },
+        )
+        self.assertEqual(response.status_code, 402)
+
     def test_create_task_requires_an_idempotency_key(self):
         response = self.client.post(
             f"/v1/organizations/{ORG_ID}/tasks",
