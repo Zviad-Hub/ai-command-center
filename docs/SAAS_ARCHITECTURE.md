@@ -84,12 +84,15 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 
 ## Container deployment scaffold
 
-The repository includes a non-root Python image and a two-service Compose
-configuration. The API container receives only the Supabase publishable key;
-the separate worker container receives the service-role credential and
-operator-side AI provider keys. Both containers use read-only root filesystems,
-drop Linux capabilities, and enable `no-new-privileges`. The API port binds to
-localhost by default so a TLS reverse proxy can sit in front of it.
+The repository includes a non-root Python image and a three-service Compose
+configuration: customer API, durable worker, and isolated Stripe webhook
+receiver. The API container receives only the Supabase publishable key and
+Stripe Checkout configuration. The worker and webhook receiver receive the
+service-role credential; only the worker receives operator-side AI provider
+keys, and only the webhook receiver receives the Stripe webhook signing secret.
+All three containers use read-only root filesystems, drop Linux capabilities,
+and enable `no-new-privileges`. API and webhook ports bind to localhost by
+default so a TLS reverse proxy can sit in front of them.
 
 For a local integration smoke test:
 
@@ -98,7 +101,7 @@ cp .env.example .env
 # Edit .env with your Supabase project URL, publishable key, worker-only
 # service-role key, and the AI provider key(s) you intend to use.
 docker compose up --build -d
-docker compose logs -f api worker
+docker compose logs -f api worker billing-webhook
 ```
 
 The browser UI is available at `http://127.0.0.1:8000` on the host. For any

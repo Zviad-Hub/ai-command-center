@@ -351,26 +351,33 @@ public API configuration.
 
 ### Local container smoke run
 
-The API and the separate worker can be started with Docker Compose:
+The browser API, durable worker, and isolated Stripe webhook receiver run as
+three separate Compose services:
 
 ```bash
 cp .env.example .env
-# Fill in the Supabase URL/publishable key, worker-only service-role key,
+# Configure the Supabase URL and publishable key, service-role key,
 # and the AI provider credentials you intend to use.
 docker compose up --build -d
-docker compose logs -f api worker
+docker compose ps
+docker compose logs -f api worker billing-webhook
 ```
 
-The dashboard binds to `127.0.0.1:8000` by default. Put a TLS reverse
-proxy in front of it before any public exposure. The service-role key is
-passed only to the worker container, never to the API or browser.
+Apply PostgreSQL migrations `0001` through `0013` to the Supabase project
+before using the dashboard. The dashboard binds to `127.0.0.1:8000` and the
+webhook receiver binds to `127.0.0.1:8001`; both are intended to sit behind a
+TLS reverse proxy. The Supabase service-role key is passed only to the worker
+and isolated webhook receiver, never to the customer API or browser. Stripe
+checkout remains disabled by default (`BILLING_WEBHOOK_ENABLED=false`).
 
-This is **not production-ready**. Password reset, full email-confirmation UX,
-member administration/invitations, rate limiting and abuse protection,
-tenant-scoped file storage, worker deployment/lease renewal/monitoring, billing,
-usage metering, notifications, backups, and incident response remain
-outstanding. The readiness endpoint intentionally returns HTTP 503 until
-production security and infrastructure gates are met.
+This is **not production-ready**. Password reset, complete email-confirmation
+UX, member administration/invitations, rate limiting and abuse protection,
+tenant-scoped file storage, production worker deployment/scaling/monitoring,
+live Stripe account configuration and payment verification, cost-based plan
+quotas, notifications, backups, and incident response remain outstanding.
+Token usage metering and estimated cost snapshots are implemented, but they
+are not yet hard spending limits. The readiness endpoint intentionally
+returns HTTP 503 until production security and infrastructure gates are met.
 
 The repository is public: do not submit confidential customer information
 through the dashboard until the repository and deployment configuration have
@@ -379,7 +386,7 @@ been made private and reviewed. See
 
 ## Development status
 
-This is an actively developed project. The latest GitHub Actions validation passed **447 automated tests**, the PostgreSQL tenant/RLS/queue/result integration checks, the customer dashboard JavaScript syntax check, and the Director routing stress scorecard at **10/10**. Coverage includes Director routing, Task Manager orchestration, Technical Manager planning and safe workspace evidence handoff, Technical Workbench path/approval/backup/test safeguards, independent-review gates, Finance/Business/Tenders specialist workflows, Pentester safety controls, and provider/workflow error redaction. These deterministic tests validate software behavior and report structure, not factual accuracy or the live quality of every AI provider. The live AI department suite remains an explicit opt-in because it consumes API quota; provider health is checked before department calls.
+This is an actively developed project. The latest merged GitHub Actions validation passed **483 automated tests**, PostgreSQL tenant/RLS/queue/result and Stripe webhook integration checks, the customer dashboard JavaScript syntax check, the Docker build, and the Director routing stress scorecard. Coverage includes Director routing, Task Manager orchestration, Technical Manager planning and safe workspace evidence handoff, Technical Workbench path/approval/backup/test safeguards, independent-review gates, Finance/Business/Tenders specialist workflows, Pentester safety controls, Stripe webhook idempotency and stale-event protection, and provider/workflow error redaction. These deterministic tests validate software behavior and report structure, not factual accuracy or the live quality of every AI provider. The live AI department suite remains an explicit opt-in because it consumes API quota; it was skipped in the latest pull-request run and still requires a deliberate run with configured provider secrets.
 
 When contributing:
 
