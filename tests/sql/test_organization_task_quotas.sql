@@ -5,7 +5,7 @@ reset role;
 create temporary table quota_test_org (id uuid);
 create temporary table quota_test_tasks (first_task_id uuid, second_task_id uuid);
 grant select, insert on quota_test_org to authenticated;
-grant select, insert on quota_test_tasks to authenticated;
+grant select, insert, update on quota_test_tasks to authenticated;
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
