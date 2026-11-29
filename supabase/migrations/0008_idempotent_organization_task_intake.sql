@@ -6,9 +6,9 @@ alter table public.organization_tasks
     add column if not exists idempotency_key text
         check (idempotency_key is null or idempotency_key ~ '^[A-Za-z0-9._:-]{16,128}$');
 
-create unique index if not exists organization_tasks_idempotency_idx
-    on public.organization_tasks (organization_id, created_by, idempotency_key)
-    where idempotency_key is not null;
+alter table public.organization_tasks
+    add constraint organization_tasks_idempotency_unique
+    unique (organization_id, created_by, idempotency_key);
 
 -- Customer clients must create tasks through the authorization-checked RPC.
 revoke insert on public.organization_tasks from authenticated;
@@ -61,8 +61,7 @@ begin
         p_organization_id, caller_id, btrim(p_title), btrim(p_description),
         p_requested_departments, p_idempotency_key
     )
-    on conflict (organization_id, created_by, idempotency_key)
-        where idempotency_key is not null
+    on conflict on constraint organization_tasks_idempotency_unique
         do nothing
     returning * into task_row;
 
