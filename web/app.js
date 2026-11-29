@@ -225,15 +225,38 @@
     top.append(info, status);
     card.append(top);
 
-    if (task.status === "completed" || task.status === "failed") {
+    if (["completed", "failed", "submitted", "queued"].includes(task.status)) {
       const actions = document.createElement("div");
       actions.className = "task-actions";
-      const view = document.createElement("button");
-      view.type = "button";
-      view.className = "button button-secondary";
-      view.textContent = task.status === "completed" ? "შედეგის ნახვა" : "შეცდომის დეტალი";
-      view.addEventListener("click", () => showTaskResult(task.id));
-      actions.append(view);
+      if (task.status === "completed" || task.status === "failed") {
+        const view = document.createElement("button");
+        view.type = "button";
+        view.className = "button button-secondary";
+        view.textContent = task.status === "completed" ? "შედეგის ნახვა" : "შეცდომის დეტალი";
+        view.addEventListener("click", () => showTaskResult(task.id));
+        actions.append(view);
+      }
+      if (task.status === "submitted" || task.status === "queued") {
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "button button-secondary";
+        cancel.textContent = "გაუქმება";
+        cancel.addEventListener("click", async () => {
+          cancel.disabled = true;
+          try {
+            await apiRequest(
+              `/v1/organizations/${encodeURIComponent(state.organizationId)}/tasks/${encodeURIComponent(task.id)}`,
+              { method: "DELETE" }
+            );
+            showGlobal("დავალება გაუქმდა.");
+            await loadTasks(true);
+          } catch (error) {
+            showGlobal(error.message, true);
+            cancel.disabled = false;
+          }
+        });
+        actions.append(cancel);
+      }
       card.append(actions);
     }
     return card;
