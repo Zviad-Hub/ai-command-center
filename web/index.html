@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ka">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>AI Command Center</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="AI Command Center მთავარი">
+      <span class="brand-mark">AI</span>
+      <span>COMMAND CENTER</span>
+    </a>
+    <span class="topbar-caption">შენი AI ორგანიზაცია</span>
+    <button id="logout-button" class="button button-quiet hidden" type="button">გასვლა</button>
+  </header>
+
+  <main class="shell">
+    <section id="auth-panel" class="auth-layout">
+      <div class="hero">
+        <p class="eyebrow">ერთი დავალება. შვიდი დეპარტამენტი.</p>
+        <h1>მართე შენი AI გუნდი<br><span>ერთი ცენტრიდან.</span></h1>
+        <p class="hero-copy">AI დირექტორი აანალიზებს დავალებას, ანაწილებს სამუშაოს დეპარტამენტებზე და გაბრუნებს შედეგს დამოუკიდებელი შემოწმებით.</p>
+        <div class="department-pills" aria-label="AI დეპარტამენტები">
+          <span>მედია</span><span>ტენდერები</span><span>ფინანსები</span><span>ბიზნესი</span><span>პენტესტი</span><span>ტექნიკური</span><span>აუდიტი</span>
+        </div>
+      </div>
+
+      <section class="panel auth-card">
+        <div class="panel-heading">
+          <p class="eyebrow">მომხმარებლის სივრცე</p>
+          <h2 id="auth-title">სისტემაში შესვლა</h2>
+          <p id="auth-description" class="muted">შედი ანგარიშზე და გააგრძელე მუშაობა.</p>
+        </div>
+        <form id="auth-form" class="stack">
+          <label for="auth-email">ელფოსტა</label>
+          <input id="auth-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
+          <label for="auth-password">პაროლი</label>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" placeholder="მინიმუმ 8 სიმბოლო">
+          <button id="auth-submit" class="button button-primary" type="submit">შესვლა</button>
+        </form>
+        <p class="auth-switch"><span id="auth-switch-copy">არ გაქვს ანგარიში?</span> <button id="auth-switch" class="text-button" type="button">რეგისტრაცია</button></p>
+        <p id="auth-message" class="notice" role="status" aria-live="polite"></p>
+      </section>
+    </section>
+
+    <section id="app-panel" class="hidden">
+      <div class="welcome-row">
+        <div>
+          <p class="eyebrow">სამუშაო სივრცე</p>
+          <h1>AI Command Center</h1>
+          <p class="muted">დასვი მიზანი — დირექტორი სამუშაოს გადაანაწილებს.</p>
+        </div>
+        <div class="org-picker">
+          <label for="organization-select">ორგანიზაცია</label>
+          <select id="organization-select" aria-label="ორგანიზაციის არჩევა"></select>
+        </div>
+      </div>
+
+      <section id="create-org-panel" class="panel create-org-panel hidden">
+        <div>
+          <h2>შექმენი ორგანიზაცია</h2>
+          <p class="muted">ორგანიზაცია აერთიანებს შენს დავალებებსა და გუნდს.</p>
+        </div>
+        <form id="create-org-form" class="inline-form">
+          <input id="organization-name" name="name" required minlength="2" maxlength="120" placeholder="ორგანიზაციის სახელი">
+          <button class="button button-primary" type="submit">შექმნა</button>
+        </form>
+      </section>
+
+      <div id="workspace" class="workspace-grid">
+        <section class="panel task-form-panel">
+          <div class="panel-heading">
+            <p class="eyebrow">ახალი დავალება</p>
+            <h2>რა უნდა გააკეთოს გუნდმა?</h2>
+            <p class="muted">აირჩიე დეპარტამენტები ან დატოვე ცარიელი, რომ დირექტორმა თავად გადაწყვიტოს.</p>
+          </div>
+          <form id="task-form" class="stack">
+            <label for="task-title">დავალების სათაური</label>
+            <input id="task-title" name="title" required minlength="3" maxlength="160" placeholder="მაგ. ბიზნესის ბაზრის ანალიზი">
+            <label for="task-description">დავალების აღწერა</label>
+            <textarea id="task-description" name="description" required minlength="10" maxlength="12000" rows="7" placeholder="აღწერე მიზანი, კონტექსტი, შეზღუდვები და სასურველი შედეგი..."></textarea>
+            <fieldset class="department-fieldset">
+              <legend>დეპარტამენტები <span class="muted">(არასავალდებულო)</span></legend>
+              <div class="department-grid">
+                <label><input type="checkbox" name="department" value="media"> მედია</label>
+                <label><input type="checkbox" name="department" value="tenders"> ტენდერები</label>
+                <label><input type="checkbox" name="department" value="finance"> ფინანსები</label>
+                <label><input type="checkbox" name="department" value="business"> ბიზნესი</label>
+                <label><input type="checkbox" name="department" value="pentester"> პენტესტი</label>
+                <label><input type="checkbox" name="department" value="technical"> ტექნიკური</label>
+                <label><input type="checkbox" name="department" value="audit"> აუდიტი</label>
+              </div>
+            </fieldset>
+            <button id="task-submit" class="button button-primary" type="submit">დავალების გაგზავნა</button>
+            <p id="task-message" class="notice" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <section class="panel tasks-panel">
+          <div class="tasks-heading">
+            <div>
+              <p class="eyebrow">ორგანიზაციის სამუშაო</p>
+              <h2>დავალებების ისტორია</h2>
+            </div>
+            <button id="refresh-tasks" class="button button-secondary" type="button">განახლება</button>
+          </div>
+          <div id="tasks-list" class="tasks-list">
+            <p class="empty-state">დავალებები ჯერ არ არის.</p>
+          </div>
+          <p class="footnote">შედეგის ნახვა შესაძლებელია შესრულების დასრულების შემდეგ. პენტესტის დეპარტამენტი ამ ეტაპზე მხოლოდ პასიურ ანალიზს ასრულებს.</p>
+        </section>
+      </div>
+    </section>
+
+    <section id="result-dialog" class="result-dialog hidden" aria-labelledby="result-title">
+      <div class="panel result-panel">
+        <div class="tasks-heading">
+          <div><p class="eyebrow">დავალების შედეგი</p><h2 id="result-title">შედეგი</h2></div>
+          <button id="close-result" class="button button-secondary" type="button">დახურვა</button>
+        </div>
+        <pre id="result-content" class="result-content"></pre>
+      </div>
+    </section>
+    <p id="global-message" class="global-message" role="status" aria-live="polite"></p>
+  </main>
+  <footer class="footer">AI Command Center <span>•</span> ადამიანი იღებს საბოლოო გადაწყვეტილებას</footer>
+</body>
+</html>
