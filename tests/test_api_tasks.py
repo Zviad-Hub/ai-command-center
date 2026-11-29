@@ -244,6 +244,28 @@ class TaskIntakeApiTests(unittest.TestCase):
         self.assertIn(f"organization_id=eq.{ORG_ID}", seen["query"])
         self.assertEqual(seen["authorization"], "Bearer verified-access-token")
 
+    def test_usage_cost_is_incomplete_when_history_is_truncated(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[{
+                "provider": "groq",
+                "model": "openai/gpt-oss-120b",
+                "agent": "finance_analyst",
+                "prompt_tokens": 10,
+                "completion_tokens": 5,
+                "total_tokens": 15,
+                "cost_usd": "0.000001000000",
+                "created_at": "2026-11-29T00:00:00+00:00",
+                "task_id": TASK_ID,
+            }])
+        )
+        response = self.client.get(f"/v1/organizations/{ORG_ID}/tasks/usage?limit=1")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["truncated"])
+        self.assertFalse(body["cost_complete"])
+        self.assertIsNone(body["cost_usd"])
+        self.assertIn("event limit", body["cost_note"])
+
     def test_usage_cost_is_incomplete_when_a_model_has_no_verified_price(self):
         app.state.supabase_tasks_transport = httpx.MockTransport(
             lambda request: httpx.Response(200, json=[{
