@@ -93,7 +93,10 @@ class BillingApiTests(unittest.TestCase):
         self.assertEqual(kwargs["line_items"], [{"price": "price_starter_test", "quantity": 1}])
         self.assertEqual(kwargs["metadata"]["organization_id"], ORG_ID)
         self.assertEqual(kwargs["subscription_data"]["metadata"]["plan_code"], "starter")
-        self.assertEqual(kwargs["idempotency_key"], "checkout-idempotency-0001")
+        self.assertEqual(
+            kwargs["idempotency_key"],
+            f"org:{ORG_ID}:starter:checkout-idempotency-0001",
+        )
         self.assertEqual(kwargs["api_key"], "sk_test_example")
 
     def test_non_owner_cannot_create_checkout(self):
@@ -132,6 +135,17 @@ class BillingApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["portal_url"], portal.url)
         self.assertEqual(create.call_args.kwargs["customer"], "cus_test_customer123")
+
+    def test_invalid_checkout_idempotency_key_is_rejected(self):
+        self._transport()
+        with patch("api.billing.stripe.checkout.Session.create") as create:
+            response = self.client.post(
+                f"/v1/organizations/{ORG_ID}/billing/checkout",
+                headers={"Idempotency-Key": "contains spaces and punctuation!"},
+                json={"plan_code": "starter"},
+            )
+        self.assertEqual(response.status_code, 422)
+        create.assert_not_called()
 
     def test_missing_stripe_configuration_fails_closed(self):
         self._transport()
