@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from typing import Any, Literal
+from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
@@ -44,11 +45,20 @@ class CreateTaskRequest(BaseModel):
 
 def _supabase_base_url() -> str:
     base_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    parsed = urlparse(base_url)
     try:
-        parsed = httpx.URL(base_url)
-    except (TypeError, ValueError) as exc:
+        parsed.port
+    except ValueError as exc:
         raise HTTPException(status_code=503, detail="Task service is not configured.") from exc
-    if parsed.scheme != "https" or not parsed.host or parsed.path not in ("", "/"):
+    if (
+        parsed.scheme != "https"
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in ("", "/")
+    ):
         raise HTTPException(status_code=503, detail="Task service is not configured.")
     return base_url
 
