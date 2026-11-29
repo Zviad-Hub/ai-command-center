@@ -38,7 +38,10 @@ def record_provider_usage(
         return
 
     total = usage.get("total_tokens")
-    if isinstance(total, bool) or not isinstance(total, int) or total < 0:
+    if (
+        isinstance(total, bool) or not isinstance(total, int)
+        or total < prompt + completion
+    ):
         total = prompt + completion
 
     provider_name = str(provider or "").strip().lower()[:40]
