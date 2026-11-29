@@ -53,6 +53,7 @@ class WorkerTests(unittest.TestCase):
             persist=False,
             requested_departments=["technical", "audit"],
             allow_system_health_check=False,
+            disable_workspace_access=True,
         )
         queue.finish.assert_called_once_with(
             self.task_id,
