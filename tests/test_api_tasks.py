@@ -196,6 +196,45 @@ class TaskIntakeApiTests(unittest.TestCase):
         )
         response = self.client.delete(f"/v1/organizations/{ORG_ID}/tasks/{TASK_ID}")
         self.assertEqual(response.status_code, 404)
+    def test_usage_summary_is_scoped_to_organization_and_aggregates_tokens(self):
+        seen = {}
+
+        def handler(request):
+            seen["path"] = request.url.path
+            seen["query"] = request.url.query.decode()
+            seen["authorization"] = request.headers.get("authorization")
+            return httpx.Response(200, json=[{
+                "provider": "groq",
+                "model": "test-model",
+                "prompt_tokens": 100,
+                "completion_tokens": 25,
+                "total_tokens": 125,
+                "created_at": "2026-11-29T00:00:00+00:00",
+                "task_id": TASK_ID,
+            }, {
+                "provider": "gemini",
+                "model": "test-model-2",
+                "prompt_tokens": 40,
+                "completion_tokens": 10,
+                "total_tokens": 50,
+                "created_at": "2026-11-29T00:01:00+00:00",
+                "task_id": TASK_ID,
+            }])
+
+        app.state.supabase_tasks_transport = httpx.MockTransport(handler)
+        response = self.client.get(f"/v1/organizations/{ORG_ID}/tasks/usage")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["totals"]["prompt_tokens"], 140)
+        self.assertEqual(body["totals"]["completion_tokens"], 35)
+        self.assertEqual(body["totals"]["total_tokens"], 175)
+        self.assertEqual(body["by_provider"]["groq"]["requests"], 1)
+        self.assertEqual(body["by_provider"]["gemini"]["total_tokens"], 50)
+        self.assertIsNone(body["cost_usd"])
+        self.assertEqual(seen["path"], "/rest/v1/organization_task_usage_events")
+        self.assertIn(f"organization_id=eq.{ORG_ID}", seen["query"])
+        self.assertEqual(seen["authorization"], "Bearer verified-access-token")
+
     def test_list_tasks_uses_organization_filter_and_renders_rls_results(self):
         seen = {}
 
