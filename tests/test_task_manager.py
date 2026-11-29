@@ -165,6 +165,34 @@ class TaskManagerTests(unittest.TestCase):
             }
         )
 
+    def test_worker_execution_can_skip_local_file_persistence(self):
+        route_plan = {
+            "departments": ["technical"],
+            "missions": {"technical": "Review the tenant request."}
+        }
+        manager = Mock()
+        manager.receive_task.return_value = {
+            "department": "technical",
+            "status": "REVIEW_REQUIRED",
+            "requires_ceo_approval": True,
+        }
+        with patch("task_manager.route_task", return_value=route_plan), \
+             patch("task_manager.get_manager", return_value=manager), \
+             patch("task_manager.audit_organization_task", return_value={
+                 "status": "REVIEW_REQUIRED", "department_checks": []
+             }), \
+             patch("task_manager.run_semantic_alignment_audit", return_value={
+                 "status": "UNAVAILABLE", "human_review_required": True
+             }), \
+             patch("task_manager.load_tasks") as load_mock, \
+             patch("task_manager.save_tasks") as save_mock:
+            record = submit_task("Review the tenant request.", persist=False)
+
+        self.assertEqual(record["departments"], ["technical"])
+        self.assertEqual(record["results"][0]["department"], "technical")
+        load_mock.assert_not_called()
+        save_mock.assert_not_called()
+
     def test_rejects_empty_ceo_task_before_routing(self):
         with patch("task_manager.route_task") as route_mock:
             with self.assertRaises(ValueError):
