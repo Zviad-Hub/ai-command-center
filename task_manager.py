@@ -180,6 +180,8 @@ def submit_task(ceo_task, *, persist=True, requested_departments=None, allow_sys
     if requested_departments is not None:
         if not isinstance(requested_departments, (list, tuple)):
             raise ValueError("Requested departments must be a list.")
+        if any(not isinstance(department, str) for department in requested_departments):
+            raise ValueError("Requested departments must be department names.")
         if len(requested_departments) != len(set(requested_departments)):
             raise ValueError("Requested departments must not contain duplicates.")
         if any(department not in VALID_DEPARTMENTS for department in requested_departments):
