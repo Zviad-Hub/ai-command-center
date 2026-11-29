@@ -64,6 +64,7 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 - PostgreSQL migration `0004_organization_task_intake.sql`: tenant-scoped task submissions with RLS; customers can create/list tasks but cannot update or delete them.
 - PostgreSQL migration `0005_durable_organization_task_queue.sql`: atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, retry counters/scheduling, stale-claim rejection, and service-role-only completion RPCs. Customer JWTs cannot read worker result JSON or queue coordination fields.
 - PostgreSQL migration `0006_tenant_task_result_reads.sql`: grants tenant members read access to completed result JSON and safe error codes only through the existing organization-membership RLS policy; worker claim tokens and lease metadata remain private.
+- PostgreSQL migration `0007_renew_organization_task_lease.sql`: lets the trusted worker renew an unexpired lease only with its current claim token; stale or completed claims cannot be revived.
 - Authenticated `POST /v1/organizations/{organization_id}/tasks` and `GET /v1/organizations/{organization_id}/tasks`; creation reports that execution is not started until a worker claims it.
 - Authenticated `GET /v1/organizations/{organization_id}/tasks/{task_id}/result`: returns a task result only when PostgreSQL RLS confirms membership in the task's organization; unknown or cross-tenant tasks both return 404.
 - Independent `worker.py` process: polls the queue with a server-only service-role credential, runs Director/department orchestration without local JSON persistence, honors customer-selected departments, stores bounded results, and records safe retryable failures.
@@ -123,7 +124,7 @@ development server publicly.
   and owner transfer.
 - Application-level rate limiting, abuse monitoring, and CAPTCHA policy for
   public auth endpoints; configure these before public exposure.
-- Production worker deployment, service-role secret provisioning/rotation, lease renewal for jobs exceeding the one-hour lease, worker scaling, operational alerts, and end-to-end concurrency/load testing.
+- Production worker deployment, service-role secret provisioning/rotation, worker scaling, operational alerts, and end-to-end concurrency/load testing.
 - Private tenant-scoped object storage/workspaces, upload validation, retention, and production persistence for customer files.
 - Live DNS resolution, persistent DNS challenges, and Pentester customer flow.
 - Telegram, WhatsApp, and email delivery.
