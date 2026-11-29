@@ -242,7 +242,7 @@ async def get_organization_usage(
         "GET",
         "/rest/v1/organization_task_usage_events",
         params={
-            "select": "provider,model,prompt_tokens,completion_tokens,total_tokens,created_at,task_id",
+            "select": "provider,model,agent,prompt_tokens,completion_tokens,total_tokens,created_at,task_id",
             "organization_id": f"eq.{organization_id}",
             "order": "created_at.desc",
             "limit": str(limit),
@@ -255,6 +255,7 @@ async def get_organization_usage(
     total_completion = 0
     total_tokens = 0
     by_provider: dict[str, dict[str, int]] = {}
+    by_agent: dict[str, dict[str, int]] = {}
     for row in rows:
         try:
             prompt = int(row["prompt_tokens"])
@@ -272,6 +273,14 @@ async def get_organization_usage(
         bucket["prompt_tokens"] += prompt
         bucket["completion_tokens"] += completion
         bucket["total_tokens"] += total
+        agent = str(row.get("agent") or "agent")
+        agent_bucket = by_agent.setdefault(agent, {
+            "requests": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0
+        })
+        agent_bucket["requests"] += 1
+        agent_bucket["prompt_tokens"] += prompt
+        agent_bucket["completion_tokens"] += completion
+        agent_bucket["total_tokens"] += total
         total_prompt += prompt
         total_completion += completion
         total_tokens += total
@@ -286,6 +295,7 @@ async def get_organization_usage(
             "total_tokens": total_tokens,
         },
         "by_provider": by_provider,
+        "by_agent": by_agent,
         "cost_usd": None,
         "cost_note": "Provider token usage is recorded; monetary cost is not calculated until a verified model price book is configured.",
     }
