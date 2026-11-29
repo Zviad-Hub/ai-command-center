@@ -1,0 +1,174 @@
+import os
+import unittest
+from unittest.mock import patch
+from uuid import UUID
+
+import httpx
+from fastapi.testclient import TestClient
+
+from api.app import app
+from api.auth import AuthenticatedUser, require_authenticated_user
+
+
+ORG_ID = "11111111-1111-4111-8111-111111111111"
+TASK_ID = "22222222-2222-4222-8222-222222222222"
+
+
+class TaskIntakeApiTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+        self.env = patch.dict(
+            os.environ,
+            {"SUPABASE_URL": "https://example.supabase.co"},
+            clear=False,
+        )
+        self.env.start()
+
+        async def verified_user():
+            return AuthenticatedUser(
+                id="verified-user",
+                access_token="verified-access-token",
+                publishable_key="sb_publishable_test",
+            )
+
+        app.dependency_overrides[require_authenticated_user] = verified_user
+
+    def tearDown(self):
+        app.dependency_overrides.pop(require_authenticated_user, None)
+        if hasattr(app.state, "supabase_tasks_transport"):
+            del app.state.supabase_tasks_transport
+        self.env.stop()
+
+    def test_create_task_uses_verified_bearer_and_rls_scoped_postgrest(self):
+        seen = {}
+
+        def handler(request):
+            seen["method"] = request.method
+            seen["path"] = request.url.path
+            seen["authorization"] = request.headers.get("authorization")
+            seen["apikey"] = request.headers.get("apikey")
+            seen["prefer"] = request.headers.get("prefer")
+            seen["body"] = request.read().decode()
+            return httpx.Response(
+                201,
+                json=[{
+                    "id": TASK_ID,
+                    "organization_id": ORG_ID,
+                    "title": "Prepare quarterly analysis",
+                    "requested_departments": ["finance", "business"],
+                    "status": "submitted",
+                    "created_at": "2026-11-29T00:00:00+00:00",
+                }],
+            )
+
+        app.state.supabase_tasks_transport = httpx.MockTransport(handler)
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "Prepare quarterly analysis",
+                "description": "Analyze the provided quarterly business figures.",
+                "requested_departments": ["finance", "business"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(seen["method"], "POST")
+        self.assertEqual(seen["path"], "/rest/v1/organization_tasks")
+        self.assertEqual(seen["authorization"], "Bearer verified-access-token")
+        self.assertEqual(seen["apikey"], "sb_publishable_test")
+        self.assertEqual(seen["prefer"], "return=representation")
+        self.assertNotIn("created_by", seen["body"])
+        self.assertEqual(response.json()["execution"], "not_started")
+        self.assertEqual(response.json()["task"]["id"], TASK_ID)
+
+    def test_create_task_rejects_unknown_department(self):
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "Prepare analysis",
+                "description": "Analyze the provided business figures carefully.",
+                "requested_departments": ["unknown"],
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_create_task_rejects_duplicate_departments(self):
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "Prepare analysis",
+                "description": "Analyze the provided business figures carefully.",
+                "requested_departments": ["finance", "finance"],
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_create_task_rejects_blank_title(self):
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "   ",
+                "description": "Analyze the provided business figures carefully.",
+                "requested_departments": [],
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_create_task_does_not_expose_provider_error_body(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(400, text="sensitive SQL detail and user data")
+        )
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "Prepare analysis",
+                "description": "Analyze the provided business figures carefully.",
+                "requested_departments": [],
+            },
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("sensitive", response.text)
+
+    def test_list_tasks_uses_organization_filter_and_renders_rls_results(self):
+        seen = {}
+
+        def handler(request):
+            seen["path"] = request.url.path
+            seen["query"] = request.url.query.decode()
+            return httpx.Response(200, json=[{
+                "id": TASK_ID,
+                "organization_id": ORG_ID,
+                "created_by": "verified-user",
+                "title": "Prepare quarterly analysis",
+                "description": "Analyze the provided quarterly business figures.",
+                "requested_departments": ["finance"],
+                "status": "submitted",
+                "created_at": "2026-11-29T00:00:00+00:00",
+                "updated_at": "2026-11-29T00:00:00+00:00",
+            }])
+
+        app.state.supabase_tasks_transport = httpx.MockTransport(handler)
+        response = self.client.get(f"/v1/organizations/{ORG_ID}/tasks?limit=25")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(seen["path"], "/rest/v1/organization_tasks")
+        self.assertIn(f"organization_id=eq.{ORG_ID}", seen["query"])
+        self.assertIn("limit=25", seen["query"])
+        self.assertEqual(len(response.json()["tasks"]), 1)
+
+    def test_list_tasks_limit_is_bounded(self):
+        response = self.client.get(f"/v1/organizations/{ORG_ID}/tasks?limit=1000")
+        self.assertEqual(response.status_code, 422)
+
+    def test_task_routes_require_authentication(self):
+        app.dependency_overrides.pop(require_authenticated_user, None)
+        try:
+            response = self.client.get(f"/v1/organizations/{ORG_ID}/tasks")
+        finally:
+            async def verified_user():
+                return AuthenticatedUser(id="verified-user", access_token="token", publishable_key="key")
+            app.dependency_overrides[require_authenticated_user] = verified_user
+        self.assertEqual(response.status_code, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()
