@@ -50,6 +50,15 @@ jobs:
       - name: Validate customer dashboard JavaScript
         run: node --check web/app.js
 
+      - name: Validate container configuration and build
+        env:
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          SUPABASE_SERVICE_ROLE_KEY: service_role_ci_placeholder
+        run: |
+          docker compose config --quiet
+          docker build --tag ai-command-center:ci .
+
       - name: Run PostgreSQL tenant isolation integration tests
         env:
           PGPASSWORD: ci_test_only_password
