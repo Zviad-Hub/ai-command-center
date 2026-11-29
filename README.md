@@ -363,7 +363,7 @@ docker compose ps
 docker compose logs -f api worker billing-webhook
 ```
 
-Apply PostgreSQL migrations `0001` through `0013` to the Supabase project
+Apply PostgreSQL migrations `0001` through `0014` to the Supabase project
 before using the dashboard. The dashboard binds to `127.0.0.1:8000` and the
 webhook receiver binds to `127.0.0.1:8001`; both are intended to sit behind a
 TLS reverse proxy. The Supabase service-role key is passed only to the worker
