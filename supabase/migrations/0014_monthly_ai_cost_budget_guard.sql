@@ -4,6 +4,14 @@ begin;
 alter table public.ai_subscription_plans
     add column if not exists monthly_ai_budget_usd numeric(12,2) not null default 0.00;
 
+update public.ai_subscription_plans
+set monthly_ai_budget_usd = 0.00
+where monthly_ai_budget_usd is null;
+
+alter table public.ai_subscription_plans
+    alter column monthly_ai_budget_usd set default 0.00,
+    alter column monthly_ai_budget_usd set not null;
+
 do $$
 begin
     if not exists (
