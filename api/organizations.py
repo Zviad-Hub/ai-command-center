@@ -131,7 +131,7 @@ async def get_organization_subscription(
         "GET",
         "/rest/v1/organization_subscriptions",
         params={
-            "select": "organization_id,plan_code,status,current_period_start,current_period_end",
+            "select": "organization_id,plan_code,status,current_period_start,current_period_end,billing_customer_id",
             "organization_id": f"eq.{organization_id}",
             "limit": "1",
         },
@@ -181,6 +181,7 @@ async def get_organization_subscription(
         "organization_id": str(organization_id),
         "subscription": subscription,
         "plan": plan,
+        "has_billing_customer": bool(subscription.get("billing_customer_id")),
         "usage": {
             "monthly_tasks_used": used_count,
             "monthly_tasks_remaining": max(0, monthly_limit - used_count),
