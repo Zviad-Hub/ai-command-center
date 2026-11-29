@@ -22,7 +22,8 @@ def reset_usage_context(token: Token) -> None:
 
 
 def record_provider_usage(
-    *, provider: str, model: str, usage: Any, request_id: str | None = None
+    *, provider: str, model: str, agent: str = "agent",
+    usage: Any, request_id: str | None = None
 ) -> None:
     """Record only provider-reported token counts; never estimate missing usage."""
     events = _current_events.get()
@@ -46,13 +47,15 @@ def record_provider_usage(
 
     provider_name = str(provider or "").strip().lower()[:40]
     model_name = str(model or "").strip()[:120]
-    if not provider_name or not model_name:
+    agent_name = str(agent or "agent").strip().lower()[:80]
+    if not provider_name or not model_name or not agent_name:
         return
 
     events.append({
         "event_id": str(uuid4()),
         "provider": provider_name,
         "model": model_name,
+        "agent": agent_name,
         "prompt_tokens": prompt,
         "completion_tokens": completion,
         "total_tokens": total,
