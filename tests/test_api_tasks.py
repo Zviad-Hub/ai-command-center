@@ -206,6 +206,7 @@ class TaskIntakeApiTests(unittest.TestCase):
             return httpx.Response(200, json=[{
                 "provider": "groq",
                 "model": "test-model",
+                "agent": "finance_analyst",
                 "prompt_tokens": 100,
                 "completion_tokens": 25,
                 "total_tokens": 125,
@@ -214,6 +215,7 @@ class TaskIntakeApiTests(unittest.TestCase):
             }, {
                 "provider": "gemini",
                 "model": "test-model-2",
+                "agent": "finance_manager",
                 "prompt_tokens": 40,
                 "completion_tokens": 10,
                 "total_tokens": 50,
@@ -230,6 +232,8 @@ class TaskIntakeApiTests(unittest.TestCase):
         self.assertEqual(body["totals"]["total_tokens"], 175)
         self.assertEqual(body["by_provider"]["groq"]["requests"], 1)
         self.assertEqual(body["by_provider"]["gemini"]["total_tokens"], 50)
+        self.assertEqual(body["by_agent"]["finance_analyst"]["total_tokens"], 125)
+        self.assertEqual(body["by_agent"]["finance_manager"]["requests"], 1)
         self.assertIsNone(body["cost_usd"])
         self.assertEqual(seen["path"], "/rest/v1/organization_task_usage_events")
         self.assertIn(f"organization_id=eq.{ORG_ID}", seen["query"])
