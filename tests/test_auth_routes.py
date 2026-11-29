@@ -31,7 +31,6 @@ class SupabaseAuthApiTests(unittest.TestCase):
         def handler(request):
             self.assertEqual(request.url.path, "/auth/v1/signup")
             self.assertEqual(request.headers["apikey"], "sb_publishable_test")
-            self.assertNotIn("service_role", request.headers["apikey"])
             self.assertEqual(
                 request.read(),
                 b'{"email":"person@example.com","password":"correct-horse-battery"}',
@@ -48,6 +47,17 @@ class SupabaseAuthApiTests(unittest.TestCase):
             response.json(),
             {"message": "If registration is available, confirmation instructions will be sent by email."},
         )
+
+    def test_register_normalizes_existing_account_provider_error(self):
+        app.state.supabase_auth_transport = httpx.MockTransport(
+            lambda request: httpx.Response(400, json={"message": "User already registered"})
+        )
+        response = self.client.post(
+            "/v1/auth/register",
+            json={"email": "person@example.com", "password": "correct-horse-battery"},
+        )
+        self.assertEqual(response.status_code, 202)
+        self.assertNotIn("registered", response.text.lower())
 
     def test_login_returns_only_allowlisted_session_fields(self):
         def handler(request):
@@ -134,16 +144,25 @@ class SupabaseAuthApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
-    def test_provider_rate_limit_is_returned_as_429(self):
+    def test_validation_errors_never_echo_password_or_refresh_token(self):
+        secret = "tiny"
+        response = self.client.post(
+            "/v1/auth/login",
+            json={"email": "person@example.com", "password": secret},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn(secret, response.text)
+
+    def test_provider_rate_limit_is_returned_as_429_without_provider_details(self):
         app.state.supabase_auth_transport = httpx.MockTransport(
-            lambda request: httpx.Response(429, json={"message": "rate limited"})
+            lambda request: httpx.Response(429, json={"message": "private provider detail"})
         )
         response = self.client.post(
             "/v1/auth/login",
             json={"email": "person@example.com", "password": "correct-horse-battery"},
         )
         self.assertEqual(response.status_code, 429)
-        self.assertNotIn("rate limited", response.text)
+        self.assertNotIn("private provider detail", response.text)
 
 
 if __name__ == "__main__":
