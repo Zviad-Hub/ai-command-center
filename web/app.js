@@ -120,7 +120,11 @@
     appPanel.classList.remove("hidden");
     $("logout-button").classList.remove("hidden");
     showGlobal("სისტემაში წარმატებით შეხვედი.");
-    await loadOrganizations();
+    try {
+      await loadOrganizations();
+    } catch (error) {
+      showGlobal(error.message, true);
+    }
     if (state.pollHandle) stopPolling();
     state.pollHandle = window.setInterval(() => {
       if (state.organizationId && !state.loadingTasks) loadTasks(true);
