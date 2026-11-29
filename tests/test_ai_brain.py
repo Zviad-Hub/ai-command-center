@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 
 import ai_brain
 from error_diagnostics import safe_error_code
+from usage_meter import begin_usage_context, get_usage_events, reset_usage_context
 
 
 def _response(content, finish_reason="stop"):
@@ -22,6 +23,39 @@ def _response(content, finish_reason="stop"):
 
 
 class AskAITests(unittest.TestCase):
+    @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
+    @patch("ai_brain.requests.post")
+    def test_successful_groq_call_records_tokens_and_agent_role(self, post):
+        response = _response("complete")
+        response.json.return_value["usage"] = {
+            "prompt_tokens": 19,
+            "completion_tokens": 42,
+            "total_tokens": 61,
+        }
+        response.json.return_value["model"] = "test-groq-model"
+        response.json.return_value["id"] = "request-abc"
+        post.return_value = response
+
+        token = begin_usage_context()
+        try:
+            result = ai_brain.ask_ai(
+                "You are Finance Analyst. Return concise financial analysis.",
+                "Analyze this test data.",
+            )
+            events = get_usage_events()
+        finally:
+            reset_usage_context(token)
+
+        self.assertEqual(result, "complete")
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["provider"], "groq")
+        self.assertEqual(events[0]["model"], "test-groq-model")
+        self.assertEqual(events[0]["agent"], "finance_analyst")
+        self.assertEqual(events[0]["prompt_tokens"], 19)
+        self.assertEqual(events[0]["completion_tokens"], 42)
+        self.assertEqual(events[0]["total_tokens"], 61)
+        self.assertEqual(events[0]["request_id"], "request-abc")
+
     @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
     @patch("ai_brain.requests.post")
     def test_retries_once_with_doubled_limit_after_truncation(self, post):
