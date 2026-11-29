@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any, Literal
 from urllib.parse import urlparse
 from uuid import UUID
@@ -104,6 +105,8 @@ async def create_checkout_session(
 ) -> dict[str, str]:
     """Create a Stripe subscription Checkout Session for an organization owner."""
     await _require_organization_owner(request, user, organization_id)
+    if not re.fullmatch(r"[A-Za-z0-9._:-]{16,128}", idempotency_key):
+        raise HTTPException(status_code=422, detail="A valid idempotency key is required.")
     secret_key, success_url, cancel_url = _stripe_config()
     price_id = _price_id_for_plan(payload.plan_code)
 
@@ -154,7 +157,7 @@ async def create_checkout_session(
         "metadata": metadata,
         "subscription_data": {"metadata": metadata},
         "billing_address_collection": "auto",
-        "idempotency_key": idempotency_key,
+        "idempotency_key": f"org:{organization_id}:{payload.plan_code}:{idempotency_key}",
         "api_key": secret_key,
     }
     customer_id = current.get("billing_customer_id")
