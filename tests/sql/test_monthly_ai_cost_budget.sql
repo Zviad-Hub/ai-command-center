@@ -6,6 +6,7 @@ create temporary table ai_budget_test_tasks (budget_task_id uuid, unpriced_task_
 insert into ai_budget_test_tasks default values;
 grant select, insert, update on ai_budget_test_orgs to authenticated;
 grant select, insert, update on ai_budget_test_tasks to authenticated;
+grant select on ai_budget_test_orgs, ai_budget_test_tasks to service_role;
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
