@@ -340,7 +340,7 @@
       const cost = document.createElement("p");
       cost.className = "usage-cost";
       cost.textContent = payload.cost_complete && payload.cost_usd !== null
-        ? `დაფიქსირებული AI მოდელების ღირებულება: ${payload.cost_usd} USD`
+        ? `AI ტოკენების სავარაუდო ღირებულება: ${payload.cost_usd} USD`
         : "ფულადი ღირებულება სრულად ვერ ითვლება — ზოგი მოდელის ტარიფი დადასტურებული არ არის.";
       container.append(cost);
 
