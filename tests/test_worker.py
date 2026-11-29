@@ -24,6 +24,14 @@ class WorkerTests(unittest.TestCase):
             "requested_departments": ["technical", "audit"],
         }
 
+    def test_temporary_claim_failure_does_not_crash_worker_loop(self):
+        queue = Mock()
+        queue.claim_next.side_effect = RuntimeError("private service detail")
+        with patch("worker.submit_task") as submit:
+            self.assertFalse(process_one(queue))
+        submit.assert_not_called()
+        queue.finish.assert_not_called()
+
     def test_empty_queue_does_not_execute(self):
         queue = Mock()
         queue.claim_next.return_value = None
