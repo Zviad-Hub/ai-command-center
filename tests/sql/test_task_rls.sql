@@ -92,7 +92,7 @@ begin
     begin
         update public.organization_tasks
         set title = 'tampered'
-        where id = '30000000-0000-4000-8000-000000000001';
+        where title = 'Private task A';
         raise exception 'direct task update unexpectedly succeeded';
     exception
         when insufficient_privilege then null;
