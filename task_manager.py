@@ -139,7 +139,7 @@ def save_tasks(tasks):
                 pass
 
 
-def submit_task(ceo_task, *, persist=True, requested_departments=None, allow_system_health_check=True):
+def submit_task(ceo_task, *, persist=True, requested_departments=None, allow_system_health_check=True, disable_workspace_access=False):
 
     ceo_task = str(ceo_task or "").strip()
 
@@ -216,7 +216,8 @@ def submit_task(ceo_task, *, persist=True, requested_departments=None, allow_sys
             "department_mission": mission,
             # Managers receive an isolated snapshot: a later department must
             # never be able to mutate an earlier department's recorded result.
-            "previous_results": deepcopy(results)
+            "previous_results": deepcopy(results),
+            "disable_workspace_access": disable_workspace_access is True,
         }
 
         try:
