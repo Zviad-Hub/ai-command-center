@@ -177,6 +177,8 @@ async def receive_stripe_webhook(request: Request) -> dict[str, Any]:
         "incomplete_expired": "canceled",
     }
     subscription_status = status_map.get(str(raw_status))
+    if event_type == "invoice.payment_failed" and subscription_status != "canceled":
+        subscription_status = "past_due"
     if subscription_status is None:
         raise HTTPException(status_code=503, detail="Stripe subscription status is not supported.")
 
