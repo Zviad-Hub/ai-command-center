@@ -66,7 +66,7 @@ async def _require_organization_owner(
             "limit": "1",
         },
     )
-    if not isinstance(memberships, list):
+    if not isinstance(memberships, list) or any(not isinstance(row, dict) for row in memberships):
         raise HTTPException(status_code=503, detail="Organization access could not be verified.")
     if not memberships or memberships[0].get("role") != "owner":
         raise HTTPException(status_code=403, detail="Only the organization owner can manage billing.")
@@ -138,7 +138,11 @@ async def create_checkout_session(
             "limit": "1",
         },
     )
-    if not isinstance(subscriptions, list) or len(subscriptions) != 1:
+    if (
+        not isinstance(subscriptions, list)
+        or len(subscriptions) != 1
+        or not isinstance(subscriptions[0], dict)
+    ):
         raise HTTPException(status_code=404, detail="Organization subscription was not found.")
     current = subscriptions[0]
     if current.get("status") in {"active", "trialing", "past_due"} and current.get("plan_code") != "free":
