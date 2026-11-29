@@ -38,6 +38,7 @@ declare
     updated_count integer;
 begin
     if p_event_id is null or p_event_id !~ '^evt_[A-Za-z0-9]{8,200}$'
+       or p_event_type is null
        or p_event_type not in (
            'checkout.session.completed',
            'customer.subscription.created',
@@ -48,7 +49,9 @@ begin
        )
        or p_payload_sha256 is null or p_payload_sha256 !~ '^[a-f0-9]{64}$'
        or p_organization_id is null
+       or p_plan_code is null
        or p_plan_code not in ('starter', 'pro', 'business')
+       or p_status is null
        or p_status not in ('active', 'trialing', 'past_due', 'canceled')
        or p_customer_id is null or p_customer_id !~ '^cus_[A-Za-z0-9]{8,200}$'
        or p_subscription_id is null or p_subscription_id !~ '^sub_[A-Za-z0-9]{8,200}$'
