@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 from uuid import UUID
 
@@ -148,7 +149,7 @@ async def get_organization_subscription(
         "GET",
         "/rest/v1/ai_subscription_plans",
         params={
-            "select": "plan_code,display_name,monthly_price_usd,monthly_task_limit,concurrent_task_limit,sales_enabled",
+            "select": "plan_code,display_name,monthly_price_usd,monthly_task_limit,concurrent_task_limit,sales_enabled,monthly_ai_budget_usd",
             "plan_code": f"eq.{subscription.get('plan_code')}",
             "limit": "1",
         },
@@ -173,6 +174,49 @@ async def get_organization_subscription(
     if not isinstance(tasks, list) or any(not isinstance(row, dict) for row in tasks):
         raise HTTPException(status_code=503, detail="Task quota service returned an invalid response.")
 
+    monthly_ai_budget = plan.get("monthly_ai_budget_usd")
+    monthly_ai_cost = Decimal("0")
+    unpriced_usage_count = 0
+    monthly_ai_cost_complete = False
+    if monthly_ai_budget is not None:
+        try:
+            budget_value = Decimal(str(monthly_ai_budget))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail="Subscription plan has an invalid AI budget.") from exc
+        if not budget_value.is_finite() or budget_value < 0:
+            raise HTTPException(status_code=503, detail="Subscription plan has an invalid AI budget.")
+
+        usage_rows = await _request_supabase(
+            request,
+            user,
+            "GET",
+            "/rest/v1/organization_task_usage_events",
+            params={
+                "select": "cost_usd",
+                "organization_id": f"eq.{organization_id}",
+                "created_at": f"gte.{subscription.get('current_period_start')}",
+                "and": f"(created_at.lt.{subscription.get('current_period_end')})",
+                "order": "created_at.desc",
+                "limit": "1000",
+            },
+        )
+        if not isinstance(usage_rows, list) or any(not isinstance(row, dict) for row in usage_rows):
+            raise HTTPException(status_code=503, detail="AI usage budget service returned an invalid response.")
+        for usage_row in usage_rows:
+            raw_cost = usage_row.get("cost_usd")
+            if raw_cost is None:
+                unpriced_usage_count += 1
+                continue
+            try:
+                event_cost = Decimal(str(raw_cost))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise HTTPException(status_code=503, detail="AI usage budget service returned an invalid cost.") from exc
+            if not event_cost.is_finite() or event_cost < 0:
+                raise HTTPException(status_code=503, detail="AI usage budget service returned an invalid cost.")
+            monthly_ai_cost += event_cost
+        monthly_ai_cost_complete = len(usage_rows) < 1000 and unpriced_usage_count == 0
+        plan["monthly_ai_budget_usd"] = format(budget_value, ".2f")
+
     monthly_limit = int(plan["monthly_task_limit"])
     concurrent_limit = int(plan["concurrent_task_limit"])
     active_count = sum(1 for row in tasks if row.get("status") in {"submitted", "queued", "running"})
@@ -189,6 +233,19 @@ async def get_organization_subscription(
             "active_tasks": active_count,
             "concurrent_task_limit": concurrent_limit,
             "truncated": len(tasks) == 5000,
+            "monthly_ai_budget_usd": (
+                format(budget_value, ".2f") if monthly_ai_budget is not None else None
+            ),
+            "monthly_ai_cost_complete": monthly_ai_cost_complete,
+            "monthly_ai_cost_usd": (
+                format(monthly_ai_cost, ".4f") if monthly_ai_cost_complete else None
+            ),
+            "monthly_ai_unpriced_events": unpriced_usage_count,
+            "monthly_ai_budget_remaining_usd": (
+                format(max(Decimal("0"), budget_value - monthly_ai_cost), ".2f")
+                if monthly_ai_budget is not None and monthly_ai_cost_complete
+                else None
+            ),
         },
     }
 
