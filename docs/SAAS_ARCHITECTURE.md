@@ -107,6 +107,35 @@ backups, and restore drills before accepting customers. This Compose file is
 a deployment scaffold, not a production-readiness certification. Never copy
 `SUPABASE_SERVICE_ROLE_KEY` into the API service or frontend.
 
+## Stripe billing setup
+
+The repository now contains owner-authorized Checkout and Billing Portal endpoints,
+plus a separate billing-webhook container. The customer API never receives the
+Supabase service-role key. Only the worker and isolated webhook process receive it.
+
+Before enabling paid plans:
+
+1. Create recurring monthly USD prices in Stripe that match the plan catalog
+   ($19 Starter, $49 Pro, $149 Business), then copy their price_... IDs.
+2. Set STRIPE_SECRET_KEY, STRIPE_PRICE_STARTER, STRIPE_PRICE_PRO,
+   STRIPE_PRICE_BUSINESS, BILLING_SUCCESS_URL, and BILLING_CANCEL_URL.
+3. Set STRIPE_WEBHOOK_SECRET in the webhook service only. Configure Stripe to
+   send checkout.session.completed, customer.subscription.created,
+   customer.subscription.updated, customer.subscription.deleted,
+   invoice.paid, and invoice.payment_failed to
+   https://YOUR_DOMAIN/v1/billing/stripe/webhook.
+4. Configure the reverse proxy to route that webhook path to the internal
+   billing-webhook:8001 service. Do not publish port 8001 directly.
+5. Verify a complete test-mode checkout, subscription update, payment failure,
+   cancellation, and duplicate webhook delivery. Only then set
+   sales_enabled = true for the paid rows in ai_subscription_plans.
+
+Paid plans remain unavailable for purchase by default. A verified Stripe
+webhook maps configured Price IDs to plan codes and applies subscription changes
+through a service-role-only, idempotent database RPC. Duplicate event IDs with
+different payload hashes are rejected. Live Stripe account configuration and
+production payment verification have not been performed by CI.
+
 ## Configuration and local smoke test
 
 Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the API environment. Run the worker separately with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; the service-role secret must exist only in the worker's secret store, never in the API's public configuration or browser bundle. Start it with `python worker.py` (or `python worker.py --once` for a one-task smoke run).
@@ -134,8 +163,8 @@ development server publicly.
 - Private tenant-scoped object storage/workspaces, upload validation, retention, and production persistence for customer files.
 - Live DNS resolution, persistent DNS challenges, and Pentester customer flow.
 - Telegram, WhatsApp, and email delivery.
-- Billing/subscription checkout and webhook-driven paid upgrades, token/cost quotas, production deployment, monitoring,
-  backup/restore drills, and incident response.
+- Live Stripe account/product/price configuration and production webhook/payment verification; paid plans remain disabled until those checks pass.
+- Token/cost quotas, production deployment, monitoring, backup/restore drills, and incident response.
 
 ## Release gates
 
@@ -151,7 +180,7 @@ A public beta must not open until all of the following pass:
 5. Queue retry behavior, idempotency, and cancellation of unclaimed tasks are tested; cooperative cancellation of running work and scheduler recovery still require validation.
 6. Secret handling, rate limits, abuse controls, and audit logs are reviewed.
 7. Pentester asset verification and exact-scope approval are enforced server-side.
-8. Monthly task and concurrent-task quotas are enforced server-side; Stripe billing, paid-plan upgrades, and token/cost quotas remain to be implemented.
+8. Monthly task and concurrent-task quotas are enforced server-side; Stripe test-mode and live payment/webhook verification, paid-plan activation, and token/cost quotas remain release gates.
 9. End-to-end tests cover signup through task completion and notifications.
 10. Deployment, monitoring, incident response, and privacy/legal materials are ready.
 
