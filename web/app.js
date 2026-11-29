@@ -309,7 +309,7 @@
       const number = (value) => new Intl.NumberFormat("ka-GE").format(value || 0);
       const plan = document.createElement("p");
       plan.className = "subscription-plan";
-      plan.textContent = `${payload.plan.display_name} · ${payload.plan.monthly_price_usd} / თვე`;
+      plan.textContent = `${payload.plan.display_name} · ${payload.plan.monthly_price_usd} USD / თვე`;
       container.append(plan);
 
       const tasks = document.createElement("p");
