@@ -152,3 +152,14 @@ textarea { resize: vertical; min-height: 130px; line-height: 1.6; }
   .task-card-top { flex-direction: column; }
   .tasks-heading { align-items: start; }
 }
+
+.usage-panel { margin-top: 22px; padding: 24px 26px; }
+.usage-panel .tasks-heading { margin-bottom: 18px; }
+.usage-total { margin: 0; color: var(--text); font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+.usage-breakdown { display: grid; grid-template-columns: minmax(110px, 180px) 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.usage-breakdown h3 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 700; }
+.usage-line { margin: 0 0 7px; color: var(--text); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .usage-panel { padding: 20px; }
+  .usage-breakdown { grid-template-columns: 1fr; gap: 6px; }
+}
