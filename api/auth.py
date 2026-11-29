@@ -8,7 +8,7 @@ client-supplied user or tenant identifier as proof of identity.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 import httpx
@@ -27,6 +27,8 @@ class AuthenticationProviderUnavailable(Exception):
 @dataclass(frozen=True)
 class AuthenticatedUser:
     id: str
+    access_token: str = field(default="", repr=False)
+    publishable_key: str = field(default="", repr=False)
 
 
 def _provider_config() -> tuple[str, str]:
@@ -92,11 +94,7 @@ async def verify_supabase_access_token(
     *,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> AuthenticatedUser:
-    """Ask Supabase Auth to validate the token and return its canonical user ID.
-
-    A server-side Auth lookup is intentionally used rather than trusting
-    decoded JWT claims. Provider outages fail closed with a 503-class error.
-    """
+    """Validate a token with Supabase and retain it only for request-scoped RLS calls."""
     if (
         not isinstance(token, str)
         or not token
@@ -147,4 +145,8 @@ async def verify_supabase_access_token(
             "Authentication provider returned an invalid user identity."
         )
 
-    return AuthenticatedUser(id=user_id)
+    return AuthenticatedUser(
+        id=user_id,
+        access_token=token,
+        publishable_key=publishable_key,
+    )

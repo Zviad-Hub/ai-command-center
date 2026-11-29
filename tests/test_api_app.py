@@ -33,10 +33,14 @@ class ApiHealthTests(unittest.TestCase):
             body["checks"]["authentication"],
             "integration_added_not_production_configured",
         )
+        self.assertEqual(
+            body["checks"]["tenant_isolation"],
+            "database_rls_migration_added_not_production_verified",
+        )
         self.assertTrue(
             all(
                 body["checks"][name] == "not_implemented"
-                for name in ("tenant_isolation", "database", "task_queue")
+                for name in ("database", "task_queue")
             )
         )
 
