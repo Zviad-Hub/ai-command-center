@@ -334,23 +334,32 @@ Use the task ID to identify a run. Treat the saved record as an execution log, n
 | Pentester returns `PREPARATION_ONLY` or `PASSIVE_REVIEW_ONLY` | The department has prepared a defensive analysis only. Check the independent review and scope gaps; no active testing was performed. |
 | GitHub Actions fails | Open the failed run, inspect the first failing step and its logs, and confirm dependencies and repository secrets are configured. Do not expose secret values in logs. |
 
-## SaaS API foundation (in development)
+## SaaS API and customer dashboard (early development)
 
-A separate FastAPI entry point now exists at `api.app:app`. It includes
-liveness/readiness probes, a minimal Supabase Auth-verified `GET /v1/me`
-identity endpoint, and conservative response security headers. Configure
-`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` on the server to use the
-identity endpoint.
+The FastAPI application at `api.app:app` now serves a first-party Georgian
+browser dashboard at `/` with no third-party scripts or CDN dependencies.
+The initial UI supports account registration/login, organization creation and
+selection, task submission, task status polling, and viewing completed results.
+Access and refresh tokens remain in memory only; refreshing the browser page
+requires signing in again.
 
-This is **not yet the customer SaaS product**: registration UI, tenant
-membership and database RLS, task submission, durable scheduling, billing,
-notifications, and production deployment are still unimplemented. The
-readiness endpoint intentionally returns HTTP 503 until the remaining
-security and infrastructure gates are complete. Do not expose the development
-API publicly or treat it as production-ready.
+The API uses Supabase Auth for verified identity and PostgreSQL RLS for
+organization membership and task/result isolation. A separate `worker.py`
+process consumes queued tasks and requires `SUPABASE_SERVICE_ROLE_KEY` only
+in its trusted server-side environment. Never put that key in the browser or
+public API configuration.
 
-See [SaaS architecture and release gates](docs/SAAS_ARCHITECTURE.md) for the
-implementation plan and current limitations.
+This is **not production-ready**. Password reset, full email-confirmation UX,
+member administration/invitations, rate limiting and abuse protection,
+tenant-scoped file storage, worker deployment/lease renewal/monitoring, billing,
+usage metering, notifications, backups, and incident response remain
+outstanding. The readiness endpoint intentionally returns HTTP 503 until
+production security and infrastructure gates are met.
+
+The repository is public: do not submit confidential customer information
+through the dashboard until the repository and deployment configuration have
+been made private and reviewed. See
+[SaaS architecture and release gates](docs/SAAS_ARCHITECTURE.md) for details.
 
 ## Development status
 
