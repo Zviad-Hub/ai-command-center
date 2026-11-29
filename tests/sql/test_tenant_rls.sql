@@ -8,6 +8,7 @@ insert into auth.users (id) values
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 select public.create_organization('Tenant Alpha') as alpha_id \gset
+select set_config('test.alpha_id', :'alpha_id', false);
 
 -- A different authenticated user must not see the first tenant or its membership.
 select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
@@ -36,7 +37,7 @@ do $$
 begin
     begin
         perform public.update_organization_member_role(
-            :'alpha_id'::uuid,
+            current_setting('test.alpha_id')::uuid,
             '33333333-3333-4333-8333-333333333333',
             'admin'
         );
@@ -60,7 +61,7 @@ do $$
 begin
     begin
         perform public.update_organization_member_role(
-            :'alpha_id'::uuid,
+            current_setting('test.alpha_id')::uuid,
             '33333333-3333-4333-8333-333333333333',
             'member'
         );
@@ -71,7 +72,7 @@ begin
 end;
 $$;
 
--- The owner can demote and remove an administrator. The owner cannot remove itself.
+-- The owner can demote and remove an administrator.
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 select public.update_organization_member_role(
     :'alpha_id'::uuid,
@@ -106,7 +107,7 @@ begin
     end if;
     begin
         perform public.remove_organization_member(
-            :'alpha_id'::uuid,
+            current_setting('test.alpha_id')::uuid,
             auth.uid()
         );
         raise exception 'owner removal unexpectedly succeeded';
