@@ -34,7 +34,7 @@ begin
             using errcode = '42501';
     end if;
 
-    if new_role not in ('admin', 'member') then
+    if new_role is null or new_role not in ('admin', 'member') then
         raise exception 'role must be admin or member' using errcode = '22023';
     end if;
 
@@ -86,7 +86,7 @@ begin
       and membership.user_id = caller_id
       and membership.status = 'active';
 
-    if caller_role not in ('owner', 'admin') then
+    if caller_role is null or caller_role not in ('owner', 'admin') then
         raise exception 'organization administrator permission required'
             using errcode = '42501';
     end if;
