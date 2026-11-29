@@ -167,6 +167,35 @@ class TaskIntakeApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("sensitive", response.text)
 
+    def test_cancel_pending_task_uses_authorized_database_rpc(self):
+        seen = {}
+        def handler(request):
+            seen["path"] = request.url.path
+            seen["body"] = request.read().decode()
+            seen["authorization"] = request.headers.get("authorization")
+            return httpx.Response(200, json="cancelled")
+        app.state.supabase_tasks_transport = httpx.MockTransport(handler)
+        response = self.client.delete(f"/v1/organizations/{ORG_ID}/tasks/{TASK_ID}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "cancelled")
+        self.assertEqual(seen["path"], "/rest/v1/rpc/cancel_organization_task")
+        self.assertIn(ORG_ID, seen["body"])
+        self.assertIn(TASK_ID, seen["body"])
+        self.assertEqual(seen["authorization"], "Bearer verified-access-token")
+
+    def test_cancel_running_task_returns_conflict(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json="ALREADY_RUNNING")
+        )
+        response = self.client.delete(f"/v1/organizations/{ORG_ID}/tasks/{TASK_ID}")
+        self.assertEqual(response.status_code, 409)
+
+    def test_cancel_missing_task_returns_not_found(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json="NOT_FOUND")
+        )
+        response = self.client.delete(f"/v1/organizations/{ORG_ID}/tasks/{TASK_ID}")
+        self.assertEqual(response.status_code, 404)
     def test_list_tasks_uses_organization_filter_and_renders_rls_results(self):
         seen = {}
 
