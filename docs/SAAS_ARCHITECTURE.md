@@ -62,10 +62,10 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
   owners may remove admins/members; admins may remove members only; nobody can
   remove the owner or themselves through this endpoint.
 - PostgreSQL migration `0004_organization_task_intake.sql`: tenant-scoped task submissions with RLS; customers can create/list tasks but cannot update or delete them.
-- PostgreSQL migration `0006_tenant_task_result_reads.sql`: grants tenant members read access to completed result JSON and safe error codes only through the existing organization-membership RLS policy; worker claim tokens and lease metadata remain private.
-- Authenticated `GET /v1/organizations/{organization_id}/tasks/{task_id}/result`: returns a task result only when PostgreSQL RLS confirms membership in the task's organization; unknown or cross-tenant tasks both return 404.
 - PostgreSQL migration `0005_durable_organization_task_queue.sql`: atomic `FOR UPDATE SKIP LOCKED` claims, bounded leases, retry counters/scheduling, stale-claim rejection, and service-role-only completion RPCs. Customer JWTs cannot read worker result JSON or queue coordination fields.
+- PostgreSQL migration `0006_tenant_task_result_reads.sql`: grants tenant members read access to completed result JSON and safe error codes only through the existing organization-membership RLS policy; worker claim tokens and lease metadata remain private.
 - Authenticated `POST /v1/organizations/{organization_id}/tasks` and `GET /v1/organizations/{organization_id}/tasks`; creation reports that execution is not started until a worker claims it.
+- Authenticated `GET /v1/organizations/{organization_id}/tasks/{task_id}/result`: returns a task result only when PostgreSQL RLS confirms membership in the task's organization; unknown or cross-tenant tasks both return 404.
 - Independent `worker.py` process: polls the queue with a server-only service-role credential, runs Director/department orchestration without local JSON persistence, honors customer-selected departments, stores bounded results, and records safe retryable failures.
 - SaaS worker execution explicitly disables access to the shared local Technical workspace. Tenant file access remains unavailable until private tenant-scoped object storage/workspaces are implemented.
 - PostgreSQL CI integration tests cover cross-tenant visibility, owner-only
