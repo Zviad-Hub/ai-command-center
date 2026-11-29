@@ -52,13 +52,16 @@ class StripeWebhookTests(unittest.TestCase):
         self.environment.stop()
 
     @patch("api.billing_webhook._service_supabase_rpc", new_callable=AsyncMock)
+    @patch("api.billing_webhook._retrieve_subscription", new_callable=AsyncMock)
     @patch("api.billing_webhook.stripe.Webhook.construct_event")
-    def test_valid_subscription_event_is_verified_and_synced(self, construct_event, rpc):
+    def test_valid_subscription_event_is_verified_and_synced(self, construct_event, retrieve, rpc):
         construct_event.return_value = SimpleNamespace(
             id="evt_123456789012345678901234",
             type="customer.subscription.updated",
-            data=SimpleNamespace(object=_subscription("active")),
+            created=1795910400,
+            data=SimpleNamespace(object=SimpleNamespace(id="sub_123456789012345678901234")),
         )
+        retrieve.return_value = _subscription("active")
         rpc.return_value = "applied"
 
         response = self.client.post(
@@ -80,6 +83,8 @@ class StripeWebhookTests(unittest.TestCase):
         self.assertEqual(payload["p_organization_id"], ORG_ID)
         self.assertEqual(payload["p_plan_code"], "starter")
         self.assertEqual(payload["p_status"], "active")
+        self.assertEqual(payload["p_event_created_at"], "2026-11-29T00:00:00+00:00")
+        retrieve.assert_awaited_once_with("sub_123456789012345678901234", "sk_test_example")
         self.assertEqual(payload["p_customer_id"], "cus_123456789012345678901234")
         self.assertEqual(payload["p_subscription_id"], "sub_123456789012345678901234")
         self.assertEqual(payload["p_payload_sha256"], hashlib.sha256(RAW_PAYLOAD).hexdigest())
@@ -94,13 +99,16 @@ class StripeWebhookTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
 
     @patch("api.billing_webhook._service_supabase_rpc", new_callable=AsyncMock)
+    @patch("api.billing_webhook._retrieve_subscription", new_callable=AsyncMock)
     @patch("api.billing_webhook.stripe.Webhook.construct_event")
-    def test_duplicate_stripe_event_is_acknowledged(self, construct_event, rpc):
+    def test_duplicate_stripe_event_is_acknowledged(self, construct_event, retrieve, rpc):
         construct_event.return_value = SimpleNamespace(
             id="evt_123456789012345678901234",
             type="customer.subscription.updated",
-            data=SimpleNamespace(object=_subscription("active")),
+            created=1795910400,
+            data=SimpleNamespace(object=SimpleNamespace(id="sub_123456789012345678901234")),
         )
+        retrieve.return_value = _subscription("active")
         rpc.return_value = "duplicate"
         response = self.client.post(
             "/v1/billing/stripe/webhook",
@@ -134,6 +142,7 @@ class StripeWebhookTests(unittest.TestCase):
         construct_event.return_value = SimpleNamespace(
             id="evt_223456789012345678901234",
             type="invoice.payment_failed",
+            created=1795910400,
             data=SimpleNamespace(object={"subscription": "sub_123456789012345678901234"}),
         )
         retrieve.return_value = _subscription("active")
@@ -151,8 +160,9 @@ class StripeWebhookTests(unittest.TestCase):
         )
 
     @patch("api.billing_webhook._service_supabase_rpc", new_callable=AsyncMock)
+    @patch("api.billing_webhook._retrieve_subscription", new_callable=AsyncMock)
     @patch("api.billing_webhook.stripe.Webhook.construct_event")
-    def test_unmapped_price_fails_closed(self, construct_event, rpc):
+    def test_unmapped_price_fails_closed(self, construct_event, retrieve, rpc):
         subscription = _subscription("active")
         subscription.items = SimpleNamespace(
             data=[SimpleNamespace(price=SimpleNamespace(id="price_unmapped"))]
@@ -160,8 +170,10 @@ class StripeWebhookTests(unittest.TestCase):
         construct_event.return_value = SimpleNamespace(
             id="evt_123456789012345678901234",
             type="customer.subscription.updated",
-            data=SimpleNamespace(object=subscription),
+            created=1795910400,
+            data=SimpleNamespace(object=SimpleNamespace(id="sub_123456789012345678901234")),
         )
+        retrieve.return_value = subscription
         response = self.client.post(
             "/v1/billing/stripe/webhook",
             content=RAW_PAYLOAD,
