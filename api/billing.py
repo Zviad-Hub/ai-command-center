@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import re
+from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 from urllib.parse import urlparse
 from uuid import UUID
@@ -34,6 +36,36 @@ def _stripe_config() -> tuple[str, str, str]:
         if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
             raise HTTPException(status_code=503, detail="Billing return URLs are not configured securely.")
     return secret_key, success_url, cancel_url
+
+
+async def _verify_stripe_price(price_id: str, plan_price: Any, secret_key: str) -> None:
+    """Fail closed unless Stripe's active recurring price matches the public plan catalog."""
+    try:
+        expected_amount = Decimal(str(plan_price)) * 100
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Subscription plan price is invalid.") from exc
+    if expected_amount != expected_amount.to_integral_value():
+        raise HTTPException(status_code=503, detail="Subscription plan price must use whole cents.")
+    try:
+        price = await asyncio.to_thread(
+            stripe.Price.retrieve,
+            price_id,
+            api_key=secret_key,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Stripe price details are temporarily unavailable.") from exc
+    recurring = getattr(price, "recurring", None)
+    if (
+        getattr(price, "active", False) is not True
+        or str(getattr(price, "currency", "")).lower() != "usd"
+        or getattr(price, "unit_amount", None) != int(expected_amount)
+        or getattr(recurring, "interval", None) != "month"
+        or getattr(recurring, "interval_count", None) != 1
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="Stripe price does not match the configured monthly plan amount.",
+        )
 
 
 def _price_id_for_plan(plan_code: str) -> str:
@@ -108,15 +140,13 @@ async def create_checkout_session(
     if not re.fullmatch(r"[A-Za-z0-9._:-]{16,128}", idempotency_key):
         raise HTTPException(status_code=422, detail="A valid idempotency key is required.")
     secret_key, success_url, cancel_url = _stripe_config()
-    price_id = _price_id_for_plan(payload.plan_code)
-
     plans = await _request_supabase(
         request,
         user,
         "GET",
         "/rest/v1/ai_subscription_plans",
         params={
-            "select": "plan_code,sales_enabled",
+            "select": "plan_code,sales_enabled,monthly_price_usd",
             "plan_code": f"eq.{payload.plan_code}",
             "is_public": "eq.true",
             "limit": "1",
@@ -126,6 +156,9 @@ async def create_checkout_session(
         raise HTTPException(status_code=404, detail="The selected subscription plan was not found.")
     if plans[0].get("sales_enabled") is not True:
         raise HTTPException(status_code=409, detail="This plan is not available for purchase yet.")
+
+    price_id = _price_id_for_plan(payload.plan_code)
+    await _verify_stripe_price(price_id, plans[0].get("monthly_price_usd"), secret_key)
 
     subscriptions = await _request_supabase(
         request,
