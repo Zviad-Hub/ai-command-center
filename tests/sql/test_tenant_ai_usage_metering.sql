@@ -22,7 +22,7 @@ set role service_role;
 
 do $$
 declare
-    task_id uuid;
+    v_task_id uuid;
     first_count integer;
     replay_count integer;
     unknown_count integer;
@@ -30,11 +30,11 @@ declare
     unknown_cost numeric;
     future_price_count integer;
 begin
-    select id into task_id from usage_test_task;
+    select id into v_task_id from usage_test_task;
 
     first_count := public.record_organization_task_usage(
         '20000000-0000-4000-8000-000000000001',
-        task_id,
+        v_task_id,
         '[{
             "event_id":"50000000-0000-4000-8000-000000000001",
             "provider":"groq",
@@ -52,7 +52,7 @@ begin
 
     replay_count := public.record_organization_task_usage(
         '20000000-0000-4000-8000-000000000001',
-        task_id,
+        v_task_id,
         '[{
             "event_id":"50000000-0000-4000-8000-000000000001",
             "provider":"groq",
@@ -70,7 +70,7 @@ begin
 
     unknown_count := public.record_organization_task_usage(
         '20000000-0000-4000-8000-000000000001',
-        task_id,
+        v_task_id,
         '[{
             "event_id":"50000000-0000-4000-8000-000000000002",
             "provider":"openrouter",
@@ -87,7 +87,7 @@ begin
 
     select cost_usd into known_cost
     from public.organization_task_usage_events
-    where task_id = task_id
+    where organization_task_usage_events.task_id = v_task_id
       and event_id = '50000000-0000-4000-8000-000000000001';
     if known_cost is distinct from 0.000030000000::numeric then
         raise exception 'Groq usage cost snapshot is incorrect: %', known_cost;
@@ -95,7 +95,7 @@ begin
 
     select cost_usd into unknown_cost
     from public.organization_task_usage_events
-    where task_id = task_id
+    where organization_task_usage_events.task_id = v_task_id
       and event_id = '50000000-0000-4000-8000-000000000002';
     if unknown_cost is not null then
         raise exception 'unpriced model must not receive an invented cost';
@@ -115,7 +115,7 @@ begin
     begin
         perform public.record_organization_task_usage(
             '20000000-0000-4000-8000-000000000002',
-            task_id,
+            v_task_id,
             '[]'::jsonb
         );
         raise exception 'cross-tenant usage write was accepted';
