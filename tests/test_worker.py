@@ -1,0 +1,141 @@
+import os
+import unittest
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+import httpx
+
+from worker import (
+    QueueServiceError,
+    SupabaseQueueClient,
+    _load_configuration,
+    process_one,
+)
+
+
+class WorkerTests(unittest.TestCase):
+    def setUp(self):
+        self.task_id = str(uuid4())
+        self.claim_token = str(uuid4())
+        self.claim = {
+            "id": self.task_id,
+            "claim_token": self.claim_token,
+            "description": "Prepare a technical review of the customer request.",
+            "requested_departments": ["technical", "audit"],
+        }
+
+    def test_empty_queue_does_not_execute(self):
+        queue = Mock()
+        queue.claim_next.return_value = None
+        with patch("worker.submit_task") as submit:
+            self.assertFalse(process_one(queue))
+        submit.assert_not_called()
+        queue.finish.assert_not_called()
+
+    def test_claim_executes_requested_departments_without_local_persistence(self):
+        queue = Mock()
+        queue.claim_next.return_value = self.claim
+        record = {"overall_status": "REVIEW_REQUIRED", "results": []}
+        with patch("worker.submit_task", return_value=record) as submit:
+            self.assertTrue(process_one(queue))
+
+        submit.assert_called_once_with(
+            self.claim["description"],
+            persist=False,
+            requested_departments=["technical", "audit"],
+            allow_system_health_check=False,
+        )
+        queue.finish.assert_called_once_with(
+            self.task_id,
+            self.claim_token,
+            success=True,
+            result=record,
+        )
+
+    def test_pipeline_failure_is_recorded_with_safe_error_code(self):
+        queue = Mock()
+        queue.claim_next.return_value = self.claim
+        with patch("worker.submit_task", side_effect=RuntimeError("private provider detail")):
+            self.assertTrue(process_one(queue))
+
+        queue.finish.assert_called_once_with(
+            self.task_id,
+            self.claim_token,
+            success=False,
+            error_code="WORKER_EXECUTION_FAILED",
+        )
+
+    def test_oversized_result_is_retried_without_storing_partial_output(self):
+        queue = Mock()
+        queue.claim_next.return_value = self.claim
+        with patch("worker.MAX_RESULT_BYTES", 32), patch(
+            "worker.submit_task", return_value={"report": "x" * 100}
+        ):
+            self.assertTrue(process_one(queue))
+
+        queue.finish.assert_called_once_with(
+            self.task_id,
+            self.claim_token,
+            success=False,
+            error_code="RESULT_TOO_LARGE",
+        )
+
+    def test_invalid_department_claim_is_not_executed(self):
+        queue = Mock()
+        queue.claim_next.return_value = {
+            **self.claim,
+            "requested_departments": ["unknown"],
+        }
+        with patch("worker.submit_task") as submit:
+            self.assertTrue(process_one(queue))
+        submit.assert_not_called()
+        queue.finish.assert_not_called()
+
+    def test_queue_client_uses_server_secret_and_sanitizes_errors(self):
+        seen = {}
+
+        def handler(request):
+            seen["authorization"] = request.headers.get("authorization")
+            seen["apikey"] = request.headers.get("apikey")
+            seen["path"] = request.url.path
+            return httpx.Response(200, json=[])
+
+        client = SupabaseQueueClient(
+            "https://example.supabase.co",
+            "server-only-secret",
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            self.assertIsNone(client.claim_next())
+        finally:
+            client.close()
+
+        self.assertEqual(seen["authorization"], "Bearer server-only-secret")
+        self.assertEqual(seen["apikey"], "server-only-secret")
+        self.assertEqual(seen["path"], "/rest/v1/rpc/claim_next_organization_task")
+
+        failed = SupabaseQueueClient(
+            "https://example.supabase.co",
+            "server-only-secret",
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(500, text="private SQL details")
+            ),
+        )
+        try:
+            with self.assertRaises(QueueServiceError) as raised:
+                failed.claim_next()
+            self.assertNotIn("private SQL details", str(raised.exception))
+        finally:
+            failed.close()
+
+    def test_worker_configuration_requires_https_and_service_secret(self):
+        with patch.dict(os.environ, {
+            "SUPABASE_URL": "http://example.supabase.co",
+            "SUPABASE_SERVICE_ROLE_KEY": "secret",
+        }, clear=False):
+            with self.assertRaises(Exception):
+                _load_configuration()
+
+
+if __name__ == "__main__":
+    unittest.main()
