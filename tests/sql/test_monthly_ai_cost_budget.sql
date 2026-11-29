@@ -59,7 +59,7 @@ begin
         'Create one task to accumulate measured model usage.',
         array['finance'],
         'budget-test-key-0000001'
-    );
+    ) as created;
     if budget_task is null or quota_code is not null then
         raise exception 'initial budget test task should be accepted: %', quota_code;
     end if;
@@ -72,7 +72,7 @@ begin
         'Create one task to record usage for an unpriced model.',
         array['finance'],
         'unpriced-test-key-000001'
-    );
+    ) as created;
     if unpriced_task is null or quota_code is not null then
         raise exception 'initial unpriced test task should be accepted: %', quota_code;
     end if;
@@ -163,7 +163,7 @@ begin
         'Create one task to accumulate measured model usage.',
         array['finance'],
         'budget-test-key-0000001'
-    );
+    ) as created;
     if replay_id <> budget_task or not replayed or quota_code is not null then
         raise exception 'idempotent replay should succeed after the budget threshold';
     end if;
@@ -175,19 +175,19 @@ begin
         'This new task should be blocked by the monthly AI cost budget.',
         array['finance'],
         'budget-test-key-0000002'
-    );
+    ) as created;
     if quota_code <> 'MONTHLY_AI_BUDGET_LIMIT' then
         raise exception 'monthly AI budget did not block new work: %', quota_code;
     end if;
 
-    select quota_code into quota_code
+    select created.quota_code into quota_code
     from public.create_organization_task(
         unpriced_org,
         'Unpriced blocked task',
         'This task should wait until the model price is verified.',
         array['finance'],
         'unpriced-test-key-000002'
-    );
+    ) as created;
     if quota_code <> 'UNPRICED_AI_USAGE_REVIEW' then
         raise exception 'unpriced model usage did not block new work: %', quota_code;
     end if;
