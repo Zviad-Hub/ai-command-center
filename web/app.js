@@ -4,6 +4,7 @@
   const state = {
     accessToken: null,
     refreshToken: null,
+    refreshPromise: null,
     organizations: [],
     organizationId: null,
     pollHandle: null,
@@ -48,19 +49,31 @@
 
   async function refreshAccessToken() {
     if (!state.refreshToken) return false;
+    if (state.refreshPromise) return state.refreshPromise;
+
+    const refreshToken = state.refreshToken;
+    const pending = (async () => {
+      try {
+        const response = await fetch("/v1/auth/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        if (!response.ok) return false;
+        const payload = await response.json();
+        if (!payload.session || state.refreshToken !== refreshToken) return false;
+        setSession(payload.session);
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+
+    state.refreshPromise = pending;
     try {
-      const response = await fetch("/v1/auth/refresh", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: state.refreshToken }),
-      });
-      if (!response.ok) return false;
-      const payload = await response.json();
-      if (!payload.session) return false;
-      setSession(payload.session);
-      return true;
-    } catch {
-      return false;
+      return await pending;
+    } finally {
+      if (state.refreshPromise === pending) state.refreshPromise = null;
     }
   }
 
