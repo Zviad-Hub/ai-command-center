@@ -21,6 +21,7 @@ class BillingApiTests(unittest.TestCase):
             {
                 "SUPABASE_URL": "https://example-project.supabase.co",
                 "STRIPE_SECRET_KEY": "sk_test_example",
+                "BILLING_WEBHOOK_ENABLED": "true",
                 "STRIPE_PRICE_STARTER": "price_starter_test",
                 "STRIPE_PRICE_PRO": "price_pro_test",
                 "STRIPE_PRICE_BUSINESS": "price_business_test",
@@ -188,6 +189,19 @@ class BillingApiTests(unittest.TestCase):
                 json={"plan_code": "starter"},
             )
         self.assertEqual(response.status_code, 422)
+        create.assert_not_called()
+
+    def test_checkout_fails_closed_until_webhook_activation_is_enabled(self):
+        self._transport()
+        with patch.dict(os.environ, {"BILLING_WEBHOOK_ENABLED": "false"}), \
+             patch("api.billing.stripe.checkout.Session.create") as create:
+            response = self.client.post(
+                f"/v1/organizations/{ORG_ID}/billing/checkout",
+                headers={"Idempotency-Key": "checkout-idempotency-0007"},
+                json={"plan_code": "starter"},
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("webhooks", response.json()["detail"])
         create.assert_not_called()
 
     def test_missing_stripe_configuration_fails_closed(self):
