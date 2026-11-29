@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -25,6 +25,40 @@ class CredentialsRequest(BaseModel):
 
 class RefreshRequest(BaseModel):
     refresh_token: str = Field(min_length=20, max_length=8192)
+
+
+class RecoveryRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+class VerifyAuthRequest(BaseModel):
+    token_hash: str = Field(min_length=8, max_length=512, pattern=r"^[A-Za-z0-9._~-]+$")
+    type: str = Field(pattern=r"^(recovery|signup)$")
+
+
+class PasswordUpdateRequest(BaseModel):
+    password: str = Field(min_length=8, max_length=128)
+
+
+def _auth_redirect_url() -> str:
+    value = os.getenv("AUTH_REDIRECT_URL", "").strip()
+    parsed = urlparse(value)
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Authentication redirect is not configured.") from exc
+    local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    if (
+        (parsed.scheme != "https" and not local_http)
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path != "/auth/confirm"
+    ):
+        raise HTTPException(status_code=503, detail="Authentication redirect is not configured.")
+    return value
 
 
 def _auth_config() -> tuple[str, str]:
@@ -146,6 +180,56 @@ async def refresh(payload: RefreshRequest, request: Request) -> dict[str, Any]:
         json_body={"refresh_token": payload.refresh_token},
     )
     return {"session": _session_payload(result)}
+
+
+@router.post("/recover", status_code=status.HTTP_202_ACCEPTED)
+async def request_password_recovery(payload: RecoveryRequest, request: Request) -> dict[str, str]:
+    """Send a password reset email without revealing whether the account exists."""
+    email = payload.email.strip().lower()
+    if not _EMAIL.fullmatch(email):
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    redirect_url = _auth_redirect_url()
+    try:
+        await _provider_request(
+            request,
+            "POST",
+            f"/auth/v1/recover?{urlencode({'redirect_to': redirect_url})}",
+            json_body={"email": email},
+        )
+    except HTTPException as exc:
+        if exc.status_code == 429 or exc.status_code == 503:
+            raise
+        # Normalize provider client errors so account existence is not disclosed.
+    return {"message": "თუ ანგარიშის აღდგენა შესაძლებელია, ინსტრუქცია ელფოსტაზე გამოიგზავნება."}
+
+
+@router.post("/verify")
+async def verify_auth_email(payload: VerifyAuthRequest, request: Request) -> dict[str, Any]:
+    """Exchange a one-time signup/recovery email token hash for a short-lived session."""
+    result = await _provider_request(
+        request,
+        "POST",
+        "/auth/v1/verify",
+        json_body={"token_hash": payload.token_hash, "type": payload.type},
+    )
+    return {"session": _session_payload(result)}
+
+
+@router.post("/password")
+async def update_password(
+    payload: PasswordUpdateRequest,
+    request: Request,
+    user: AuthenticatedUser = Depends(require_authenticated_user),
+) -> dict[str, str]:
+    """Set a new password only with a verified recovery or authenticated session."""
+    await _provider_request(
+        request,
+        "PUT",
+        "/auth/v1/user",
+        json_body={"password": payload.password},
+        access_token=user.access_token,
+    )
+    return {"message": "პაროლი წარმატებით განახლდა."}
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
