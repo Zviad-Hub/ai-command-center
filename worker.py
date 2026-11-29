@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from typing import Any
 from urllib.parse import urlparse
@@ -22,6 +23,8 @@ from task_manager import VALID_DEPARTMENTS, submit_task
 
 logger = logging.getLogger("ai_command_center.worker")
 MAX_RESULT_BYTES = 1_000_000
+DEFAULT_LEASE_SECONDS = 300
+LEASE_HEARTBEAT_INTERVAL_SECONDS = DEFAULT_LEASE_SECONDS // 3
 
 
 class WorkerConfigurationError(RuntimeError):
@@ -97,7 +100,7 @@ class SupabaseQueueClient:
         except ValueError as exc:
             raise QueueServiceError("Queue service returned invalid JSON.") from exc
 
-    def claim_next(self, lease_seconds: int = 3600) -> dict[str, Any] | None:
+    def claim_next(self, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> dict[str, Any] | None:
         rows = self._rpc(
             "claim_next_organization_task",
             {"p_lease_seconds": lease_seconds},
@@ -107,6 +110,20 @@ class SupabaseQueueClient:
         if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
             raise QueueServiceError("Queue returned an invalid claim response.")
         return rows[0]
+
+    def renew_lease(self, task_id: str, claim_token: str,
+                    lease_seconds: int = DEFAULT_LEASE_SECONDS) -> str:
+        response = self._rpc(
+            "renew_organization_task_lease",
+            {
+                "p_task_id": task_id,
+                "p_claim_token": claim_token,
+                "p_lease_seconds": lease_seconds,
+            },
+        )
+        if not isinstance(response, str):
+            raise QueueServiceError("Queue returned an invalid lease renewal response.")
+        return response
 
     def finish(
         self,
@@ -155,6 +172,39 @@ def _validate_claim(task: dict[str, Any]) -> tuple[str, str, str, list[str]]:
     return task_id, claim_token, description.strip(), departments
 
 
+def _lease_heartbeat_loop(
+    queue: SupabaseQueueClient,
+    task_id: str,
+    claim_token: str,
+    stop_event: threading.Event,
+    interval_seconds: float = LEASE_HEARTBEAT_INTERVAL_SECONDS,
+) -> None:
+    """Extend a live claim periodically; never revive an expired or replaced claim."""
+    while not stop_event.wait(interval_seconds):
+        try:
+            status = queue.renew_lease(task_id, claim_token)
+            if status != "renewed":
+                logger.warning("Worker lease is no longer valid; task_id=%s", task_id)
+                return
+        except Exception as exc:
+            # Retry transient failures on the next interval; do not leak provider details.
+            logger.warning(
+                "Worker lease renewal failed; task_id=%s error_type=%s",
+                task_id,
+                type(exc).__name__,
+            )
+
+
+def _stop_lease_heartbeat(
+    stop_event: threading.Event,
+    heartbeat_thread: threading.Thread | None,
+) -> None:
+    if heartbeat_thread is not None:
+        stop_event.set()
+        # The HTTP client has a bounded 20-second request timeout.
+        heartbeat_thread.join(timeout=21)
+
+
 def process_one(queue: SupabaseQueueClient) -> bool:
     """Claim and process one task. Returns False when the queue is empty."""
     try:
@@ -167,8 +217,18 @@ def process_one(queue: SupabaseQueueClient) -> bool:
 
     task_id = "unknown"
     claim_token = None
+    heartbeat_stop = threading.Event()
+    heartbeat_thread = None
     try:
         task_id, claim_token, description, departments = _validate_claim(task)
+        heartbeat_thread = threading.Thread(
+            target=_lease_heartbeat_loop,
+            args=(queue, task_id, claim_token, heartbeat_stop),
+            name=f"task-lease-{task_id[:8]}",
+            daemon=True,
+        )
+        heartbeat_thread.start()
+
         record = submit_task(
             description,
             persist=False,
@@ -176,6 +236,9 @@ def process_one(queue: SupabaseQueueClient) -> bool:
             allow_system_health_check=False,
             disable_workspace_access=True,
         )
+        _stop_lease_heartbeat(heartbeat_stop, heartbeat_thread)
+        heartbeat_thread = None
+
         encoded = json.dumps(record, ensure_ascii=False, separators=(",", ":"), default=str)
         if len(encoded.encode("utf-8")) > MAX_RESULT_BYTES:
             queue.finish(
@@ -200,6 +263,8 @@ def process_one(queue: SupabaseQueueClient) -> bool:
         else:
             logger.info("Task execution finished; task_id=%s", task_id)
     except Exception as exc:
+        _stop_lease_heartbeat(heartbeat_stop, heartbeat_thread)
+        heartbeat_thread = None
         # Do not log task contents, provider messages, or credentials.
         logger.error(
             "Task execution failed; task_id=%s error_type=%s",
@@ -225,6 +290,8 @@ def process_one(queue: SupabaseQueueClient) -> bool:
                     task_id,
                     type(finish_exc).__name__,
                 )
+    finally:
+        _stop_lease_heartbeat(heartbeat_stop, heartbeat_thread)
     return True
 
 
