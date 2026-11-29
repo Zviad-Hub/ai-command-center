@@ -100,7 +100,10 @@ begin
 
     select count(*) into event_count
     from public.stripe_webhook_events
-    where event_id = 'evt_123456789012345678901234';
+    where event_id in (
+        'evt_123456789012345678901234',
+        'evt_323456789012345678901234'
+    );
     if event_count <> 2 then
         raise exception 'Stripe webhook events were not recorded exactly once each';
     end if;
