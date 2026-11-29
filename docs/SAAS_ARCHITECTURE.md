@@ -59,6 +59,11 @@ and Audit).
 
 ### Local smoke test
 
+Copy `.env.example` to `.env` and set `SUPABASE_URL` plus the project's
+`SUPABASE_PUBLISHABLE_KEY` to exercise `/v1/me`. The publishable key is not a
+service-role credential; never put a Supabase secret/service-role key in the
+browser or expose it to customers. Keep real `.env` values out of Git.
+
 Install the repository requirements, then start the API from the repository root:
 
 ```bash
