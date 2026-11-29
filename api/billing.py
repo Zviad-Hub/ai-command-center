@@ -152,7 +152,11 @@ async def create_checkout_session(
             "limit": "1",
         },
     )
-    if not isinstance(plans, list) or len(plans) != 1:
+    if (
+        not isinstance(plans, list)
+        or len(plans) != 1
+        or not isinstance(plans[0], dict)
+    ):
         raise HTTPException(status_code=404, detail="The selected subscription plan was not found.")
     if plans[0].get("sales_enabled") is not True:
         raise HTTPException(status_code=409, detail="This plan is not available for purchase yet.")
