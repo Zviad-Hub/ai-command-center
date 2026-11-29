@@ -26,9 +26,6 @@ declare
     first_count integer;
     replay_count integer;
     unknown_count integer;
-    known_cost numeric;
-    unknown_cost numeric;
-    future_price_count integer;
 begin
     select id into v_task_id from usage_test_task;
 
@@ -85,33 +82,6 @@ begin
         raise exception 'unpriced usage event was not recorded';
     end if;
 
-    select cost_usd into known_cost
-    from public.organization_task_usage_events
-    where organization_task_usage_events.task_id = v_task_id
-      and event_id = '50000000-0000-4000-8000-000000000001';
-    if known_cost is distinct from 0.000030000000::numeric then
-        raise exception 'Groq usage cost snapshot is incorrect: %', known_cost;
-    end if;
-
-    select cost_usd into unknown_cost
-    from public.organization_task_usage_events
-    where organization_task_usage_events.task_id = v_task_id
-      and event_id = '50000000-0000-4000-8000-000000000002';
-    if unknown_cost is not null then
-        raise exception 'unpriced model must not receive an invented cost';
-    end if;
-
-    select count(*) into future_price_count
-    from public.ai_model_price_book
-    where provider = 'gemini'
-      and model = 'gemini-3.8-flash'
-      and effective_from = '2027-01-01 00:00:00+00'
-      and input_usd_per_million = 1.50
-      and output_usd_per_million = 7.50;
-    if future_price_count <> 1 then
-        raise exception 'future Gemini price change was not versioned correctly';
-    end if;
-
     begin
         perform public.record_organization_task_usage(
             '20000000-0000-4000-8000-000000000002',
@@ -145,23 +115,56 @@ select
     '2027-01-02 00:00:00+00'
 from usage_test_task;
 
-do $
+do $$
 declare
+    known_cost numeric;
+    unknown_cost numeric;
     future_cost numeric;
+    future_price_count integer;
+    v_task_id uuid;
 begin
+    select id into v_task_id from usage_test_task;
+
+    select cost_usd into known_cost
+    from public.organization_task_usage_events
+    where organization_task_usage_events.task_id = v_task_id
+      and event_id = '50000000-0000-4000-8000-000000000001';
+    if known_cost is distinct from 0.000030000000::numeric then
+        raise exception 'Groq usage cost snapshot is incorrect: %', known_cost;
+    end if;
+
+    select cost_usd into unknown_cost
+    from public.organization_task_usage_events
+    where organization_task_usage_events.task_id = v_task_id
+      and event_id = '50000000-0000-4000-8000-000000000002';
+    if unknown_cost is not null then
+        raise exception 'unpriced model must not receive an invented cost';
+    end if;
+
     select cost_usd into future_cost
     from public.organization_task_usage_events
     where event_id = '50000000-0000-4000-8000-000000000003';
     if future_cost is distinct from 0.000337500000::numeric then
         raise exception 'future Gemini price snapshot is incorrect: %', future_cost;
     end if;
+
+    select count(*) into future_price_count
+    from public.ai_model_price_book
+    where provider = 'gemini'
+      and model = 'gemini-3.8-flash'
+      and effective_from = '2027-01-01 00:00:00+00'
+      and input_usd_per_million = 1.50
+      and output_usd_per_million = 7.50;
+    if future_price_count <> 1 then
+        raise exception 'future Gemini price change was not versioned correctly';
+    end if;
 end;
-$;
+$$;
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 
-do $
+do $$
 declare
     visible_count integer;
 begin
@@ -190,4 +193,4 @@ end;
 $$;
 
 reset role;
-select 'tenant AI usage metering checks passed' as result;
+select 'tenant AI usage metering and pricing checks passed' as result;
