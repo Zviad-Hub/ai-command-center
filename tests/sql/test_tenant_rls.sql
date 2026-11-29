@@ -6,7 +6,7 @@ insert into auth.users (id) values
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
-select app_private.create_organization('Tenant Alpha') as alpha_id \gset
+select public.create_organization('Tenant Alpha') as alpha_id \gset
 
 -- A different authenticated user must not see the first tenant or its membership.
 select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
@@ -21,7 +21,7 @@ begin
 end;
 $$;
 
-select app_private.create_organization('Tenant Beta') as beta_id \gset
+select public.create_organization('Tenant Beta') as beta_id \gset
 
 -- Switch back: Alpha must see only its own organization and owner membership.
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
