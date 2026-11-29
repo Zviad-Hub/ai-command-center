@@ -10,10 +10,16 @@ declare
     visible_count integer;
     result_value jsonb;
 begin
-    select count(*), max(result) into visible_count, result_value
+    select count(*) into visible_count
     from public.organization_tasks
     where organization_id = '20000000-0000-4000-8000-000000000001'
       and status = 'completed';
+
+    select result into result_value
+    from public.organization_tasks
+    where organization_id = '20000000-0000-4000-8000-000000000001'
+      and status = 'completed'
+    limit 1;
 
     if visible_count <> 1 or jsonb_typeof(result_value) <> 'object' then
         raise exception 'tenant A cannot read its own completed task result';
