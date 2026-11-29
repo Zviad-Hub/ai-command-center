@@ -202,7 +202,7 @@ def _stop_lease_heartbeat(
     if heartbeat_thread is not None:
         stop_event.set()
         # The HTTP client has a bounded 20-second request timeout.
-        heartbeat_thread.join(timeout=21)
+        heartbeat_thread.join()
 
 
 def process_one(queue: SupabaseQueueClient) -> bool:
