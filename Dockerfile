@@ -18,6 +18,6 @@ RUN groupadd --system --gid 10001 app \
 
 USER 10001:10001
 
-EXPOSE 8000
+EXPOSE 8000 8001
 
 CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000"]
