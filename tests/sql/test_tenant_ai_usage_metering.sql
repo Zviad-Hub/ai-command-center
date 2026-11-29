@@ -168,8 +168,8 @@ begin
     select count(*) into visible_count
     from public.organization_task_usage_events
     where organization_id = '20000000-0000-4000-8000-000000000001';
-    if visible_count <> 1 then
-        raise exception 'tenant A cannot read its own usage event';
+    if visible_count <> 3 then
+        raise exception 'tenant A cannot read all of its own usage events';
     end if;
 end;
 $$;
