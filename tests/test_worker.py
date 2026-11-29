@@ -76,6 +76,7 @@ class WorkerTests(unittest.TestCase):
             record_provider_usage(
                 provider="groq",
                 model="test-model",
+                agent="finance_analyst",
                 usage={"prompt_tokens": 17, "completion_tokens": 9, "total_tokens": 26},
                 request_id="provider-request-123",
             )
@@ -89,6 +90,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(organization_id, self.claim["organization_id"])
         self.assertEqual(task_id, self.task_id)
         self.assertEqual(events[0]["provider"], "groq")
+        self.assertEqual(events[0]["agent"], "finance_analyst")
         self.assertEqual(events[0]["prompt_tokens"], 17)
         self.assertEqual(events[0]["completion_tokens"], 9)
         queue.finish.assert_called_once()
@@ -117,6 +119,7 @@ class WorkerTests(unittest.TestCase):
                     "event_id": str(uuid4()),
                     "provider": "groq",
                     "model": "test-model",
+                    "agent": "finance_analyst",
                     "prompt_tokens": 10,
                     "completion_tokens": 5,
                     "total_tokens": 15,
