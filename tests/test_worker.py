@@ -35,6 +35,7 @@ class WorkerTests(unittest.TestCase):
     def test_claim_executes_requested_departments_without_local_persistence(self):
         queue = Mock()
         queue.claim_next.return_value = self.claim
+        queue.finish.return_value = "completed"
         record = {"overall_status": "REVIEW_REQUIRED", "results": []}
         with patch("worker.submit_task", return_value=record) as submit:
             self.assertTrue(process_one(queue))
