@@ -41,6 +41,7 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 - First-party Georgian customer dashboard served from the FastAPI application at `/`, with same-origin static assets, restrictive Content Security Policy, and no third-party scripts/CDNs.
 - Basic browser registration/login, organization create/select, task submission, status polling, and completed-result viewing. Session tokens remain in memory only and are not persisted across page reloads.
 - Supabase Auth API proxy for registration, password login, refresh, and logout.
+- Supabase Auth email confirmation and password recovery: signup/recovery email callbacks exchange one-time token hashes, and password updates require a verified bearer session. The callback URL is fixed to `AUTH_REDIRECT_URL`; signup/recovery responses do not disclose account existence.
 - Supabase Auth bearer-token verification; invalid tokens return 401 and
   provider outages fail closed with 503.
 - Sanitized validation errors prevent submitted passwords and refresh tokens
@@ -141,6 +142,38 @@ through a service-role-only, idempotent database RPC. Duplicate event IDs with
 different payload hashes are rejected. Live Stripe account configuration and
 production payment verification have not been performed by CI.
 
+## Supabase Auth email configuration
+
+Set `AUTH_REDIRECT_URL` to the exact HTTPS callback URL for the customer
+dashboard, for example `https://app.example.com/auth/confirm`. Add that exact
+URL to the Supabase project's Auth redirect allow list. For local-only
+development, `http://127.0.0.1:8000/auth/confirm` is accepted; non-loopback
+HTTP redirects are rejected.
+
+In Supabase Dashboard → Authentication → Email Templates, configure the
+confirmation and password-recovery templates to send the one-time token hash
+to the same callback:
+
+**Confirm signup**
+```html
+<h2>Confirm your email address</h2>
+<p>Follow this link to finish creating your account:</p>
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=signup">Confirm email</a>
+```
+
+**Reset password**
+```html
+<h2>Reset your password</h2>
+<p>Follow this link to choose a new password:</p>
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">Reset password</a>
+```
+
+The callback accepts only `signup` and `recovery` token types, removes the
+one-time token from the browser address bar before exchange, and never trusts
+a user-supplied next/redirect path. Configure and verify SMTP delivery,
+confirmation, expired-link handling, and password reset in the actual Supabase
+project before public launch.
+
 ## Configuration and local smoke test
 
 Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the API environment. Run the worker separately with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; the service-role secret must exist only in the worker's secret store, never in the API's public configuration or browser bundle. Start it with `python worker.py` (or `python worker.py --once` for a one-task smoke run).
@@ -158,8 +191,7 @@ development server publicly.
 
 ## Not implemented yet — do not advertise as available
 
-- Password reset UI, full email-confirmation UX, production Supabase
-  configuration, and verified email delivery.
+- Production Supabase Auth project configuration, signup/recovery email templates, verified SMTP delivery, and end-to-end email callback testing.
 - Invitations, invitation email delivery, organization administration UI,
   and owner transfer.
 - Application-level rate limiting, abuse monitoring, and CAPTCHA policy for
@@ -175,8 +207,7 @@ development server publicly.
 
 A public beta must not open until all of the following pass:
 
-1. Supabase Auth project, signing-key configuration, account recovery, and
-   email delivery are configured and verified.
+1. Supabase Auth project and signing-key configuration, signup confirmation and password recovery templates, SMTP delivery, and complete email callback flows are configured and verified.
 2. Public auth endpoints have rate limits, abuse monitoring, and CAPTCHA
    controls configured and tested.
 3. Every tenant-owned table has explicit grants and RLS policies, with

@@ -38,12 +38,22 @@
         <form id="auth-form" class="stack">
           <label for="auth-email">ელფოსტა</label>
           <input id="auth-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
-          <label for="auth-password">პაროლი</label>
+          <label id="auth-password-label" for="auth-password">პაროლი</label>
           <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" placeholder="მინიმუმ 8 სიმბოლო">
           <button id="auth-submit" class="button button-primary" type="submit">შესვლა</button>
         </form>
         <p class="auth-switch"><span id="auth-switch-copy">არ გაქვს ანგარიში?</span> <button id="auth-switch" class="text-button" type="button">რეგისტრაცია</button></p>
         <p id="auth-message" class="notice" role="status" aria-live="polite"></p>
+        <button id="forgot-password" class="text-button auth-forgot" type="button">დაგავიწყდა პაროლი?</button>
+        <form id="password-reset-form" class="stack hidden" autocomplete="on">
+          <p class="muted">შეიყვანე ახალი პაროლი და დაადასტურე.</p>
+          <label for="reset-password">ახალი პაროლი</label>
+          <input id="reset-password" name="new-password" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+          <label for="reset-password-confirm">გაიმეორე ახალი პაროლი</label>
+          <input id="reset-password-confirm" name="new-password-confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+          <button id="password-reset-submit" class="button button-primary" type="submit">პაროლის განახლება</button>
+          <p id="password-reset-message" class="notice" role="status" aria-live="polite"></p>
+        </form>
       </section>
     </section>
 
