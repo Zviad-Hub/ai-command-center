@@ -7,6 +7,7 @@ are deliberately not implied or implemented by this module.
 from __future__ import annotations
 
 import os
+from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 from urllib.parse import urlparse
 from uuid import UUID
@@ -242,7 +243,7 @@ async def get_organization_usage(
         "GET",
         "/rest/v1/organization_task_usage_events",
         params={
-            "select": "provider,model,agent,prompt_tokens,completion_tokens,total_tokens,created_at,task_id",
+            "select": "provider,model,agent,prompt_tokens,completion_tokens,total_tokens,cost_usd,created_at,task_id",
             "organization_id": f"eq.{organization_id}",
             "order": "created_at.desc",
             "limit": str(limit),
@@ -256,6 +257,9 @@ async def get_organization_usage(
     total_tokens = 0
     by_provider: dict[str, dict[str, int]] = {}
     by_agent: dict[str, dict[str, int]] = {}
+    total_cost = Decimal("0")
+    priced_event_count = 0
+    unpriced_event_count = 0
     for row in rows:
         try:
             prompt = int(row["prompt_tokens"])
@@ -284,7 +288,20 @@ async def get_organization_usage(
         total_prompt += prompt
         total_completion += completion
         total_tokens += total
+        raw_cost = row.get("cost_usd")
+        if raw_cost is None:
+            unpriced_event_count += 1
+        else:
+            try:
+                event_cost = Decimal(str(raw_cost))
+            except (InvalidOperation, ValueError):
+                raise HTTPException(status_code=503, detail="Usage service returned an invalid cost.")
+            if not event_cost.is_finite() or event_cost < 0:
+                raise HTTPException(status_code=503, detail="Usage service returned an invalid cost.")
+            total_cost += event_cost
+            priced_event_count += 1
 
+    cost_complete = unpriced_event_count == 0
     return {
         "organization_id": str(organization_id),
         "event_count": len(rows),
@@ -296,8 +313,15 @@ async def get_organization_usage(
         },
         "by_provider": by_provider,
         "by_agent": by_agent,
-        "cost_usd": None,
-        "cost_note": "Provider token usage is recorded; monetary cost is not calculated until a verified model price book is configured.",
+        "priced_event_count": priced_event_count,
+        "unpriced_event_count": unpriced_event_count,
+        "cost_complete": cost_complete,
+        "cost_usd": format(total_cost, ".12f") if cost_complete else None,
+        "cost_note": (
+            "Cost is calculated from the versioned provider price book."
+            if cost_complete
+            else "Some provider/model combinations have no verified price; total monetary cost is incomplete."
+        ),
     }
 
 
