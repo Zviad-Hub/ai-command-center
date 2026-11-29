@@ -68,7 +68,7 @@ security definer
 set search_path = pg_catalog, public
 as $$
 declare
-    period_start timestamptz := date_trunc('month', now());
+    period_start timestamptz := now();
 begin
     insert into public.organization_subscriptions (
         organization_id, plan_code, status, billing_provider,
@@ -94,7 +94,7 @@ insert into public.organization_subscriptions (
 )
 select
     organization.id, 'free', 'active', 'manual',
-    date_trunc('month', now()), date_trunc('month', now()) + interval '1 month'
+    now(), now() + interval '1 month'
 from public.organizations as organization
 on conflict (organization_id) do nothing;
 
@@ -208,8 +208,8 @@ begin
     if subscription_row.plan_code = 'free'
        and subscription_row.current_period_end <= now() then
         update public.organization_subscriptions
-           set current_period_start = date_trunc('month', now()),
-               current_period_end = date_trunc('month', now()) + interval '1 month',
+           set current_period_start = now(),
+               current_period_end = now() + interval '1 month',
                updated_at = now()
          where organization_id = p_organization_id
         returning * into subscription_row;
