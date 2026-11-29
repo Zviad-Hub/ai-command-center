@@ -118,6 +118,80 @@ async def create_organization(
     return {"organization_id": organization_id}
 
 
+@router.get("/{organization_id}/subscription")
+async def get_organization_subscription(
+    organization_id: UUID,
+    request: Request,
+    user: AuthenticatedUser = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    """Return the caller-visible plan and current task quota usage."""
+    subscriptions = await _request_supabase(
+        request,
+        user,
+        "GET",
+        "/rest/v1/organization_subscriptions",
+        params={
+            "select": "organization_id,plan_code,status,current_period_start,current_period_end",
+            "organization_id": f"eq.{organization_id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(subscriptions, list) or any(not isinstance(row, dict) for row in subscriptions):
+        raise HTTPException(status_code=503, detail="Subscription service returned an invalid response.")
+    if not subscriptions:
+        raise HTTPException(status_code=404, detail="Organization subscription was not found.")
+    subscription = subscriptions[0]
+
+    plans = await _request_supabase(
+        request,
+        user,
+        "GET",
+        "/rest/v1/ai_subscription_plans",
+        params={
+            "select": "plan_code,display_name,monthly_price_usd,monthly_task_limit,concurrent_task_limit,sales_enabled",
+            "plan_code": f"eq.{subscription.get('plan_code')}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(plans, list) or len(plans) != 1 or not isinstance(plans[0], dict):
+        raise HTTPException(status_code=503, detail="Subscription plan is not available.")
+    plan = plans[0]
+
+    tasks = await _request_supabase(
+        request,
+        user,
+        "GET",
+        "/rest/v1/organization_tasks",
+        params={
+            "select": "id,status",
+            "organization_id": f"eq.{organization_id}",
+            "created_at": f"gte.{subscription.get('current_period_start')}",
+            "and": f"(created_at.lt.{subscription.get('current_period_end')})",
+            "limit": "5000",
+        },
+    )
+    if not isinstance(tasks, list) or any(not isinstance(row, dict) for row in tasks):
+        raise HTTPException(status_code=503, detail="Task quota service returned an invalid response.")
+
+    monthly_limit = int(plan["monthly_task_limit"])
+    concurrent_limit = int(plan["concurrent_task_limit"])
+    active_count = sum(1 for row in tasks if row.get("status") in {"submitted", "queued", "running"})
+    used_count = len(tasks)
+    return {
+        "organization_id": str(organization_id),
+        "subscription": subscription,
+        "plan": plan,
+        "usage": {
+            "monthly_tasks_used": used_count,
+            "monthly_tasks_remaining": max(0, monthly_limit - used_count),
+            "monthly_task_limit": monthly_limit,
+            "active_tasks": active_count,
+            "concurrent_task_limit": concurrent_limit,
+            "truncated": len(tasks) == 5000,
+        },
+    }
+
+
 @router.get("/{organization_id}/members")
 async def list_organization_members(
     organization_id: UUID,
