@@ -50,6 +50,7 @@
     $("tasks-list").replaceChildren();
     $("usage-summary").replaceChildren();
     $("subscription-summary").replaceChildren();
+    $("plan-actions").replaceChildren();
     showMessage(authMessage, "სესია დასრულდა. ხელახლა შედი სისტემაში.");
   }
 
@@ -303,6 +304,8 @@
         `/v1/organizations/${encodeURIComponent(organizationId)}/subscription`
       );
       if (state.organizationId !== organizationId) return;
+      const catalog = await apiRequest("/v1/billing/plans");
+      if (state.organizationId !== organizationId) return;
 
       const container = $("subscription-summary");
       container.replaceChildren();
@@ -322,11 +325,64 @@
       active.textContent = `ერთდროულად აქტიური: ${number(payload.usage.active_tasks)} / ${number(payload.usage.concurrent_task_limit)}`;
       container.append(active);
 
-      if (!payload.plan.sales_enabled && payload.plan.plan_code !== "free") {
+      const actions = $("plan-actions");
+      actions.replaceChildren();
+      const purchasablePlans = (catalog.plans || []).filter(
+        (item) => item.sales_enabled && item.plan_code !== payload.plan.plan_code
+      );
+      for (const item of purchasablePlans) {
+        const upgrade = document.createElement("button");
+        upgrade.type = "button";
+        upgrade.className = "button button-secondary";
+        upgrade.textContent = `${item.display_name} · ${item.monthly_price_usd}/თვე`;
+        upgrade.addEventListener("click", async () => {
+          upgrade.disabled = true;
+          try {
+            const idempotencyKey = globalThis.crypto?.randomUUID?.()
+              || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            const checkout = await apiRequest(
+              `/v1/organizations/${encodeURIComponent(organizationId)}/billing/checkout`,
+              {
+                method: "POST",
+                headers: { "Idempotency-Key": idempotencyKey },
+                body: JSON.stringify({ plan_code: item.plan_code }),
+              }
+            );
+            window.location.assign(checkout.checkout_url);
+          } catch (error) {
+            showGlobal(error.message, true);
+            upgrade.disabled = false;
+          }
+        });
+        actions.append(upgrade);
+      }
+
+      if (payload.has_billing_customer) {
+        const portal = document.createElement("button");
+        portal.type = "button";
+        portal.className = "button button-secondary";
+        portal.textContent = "გადახდებისა და გამოწერის მართვა";
+        portal.addEventListener("click", async () => {
+          portal.disabled = true;
+          try {
+            const session = await apiRequest(
+              `/v1/organizations/${encodeURIComponent(organizationId)}/billing/portal`,
+              { method: "POST" }
+            );
+            window.location.assign(session.portal_url);
+          } catch (error) {
+            showGlobal(error.message, true);
+            portal.disabled = false;
+          }
+        });
+        actions.append(portal);
+      }
+
+      if (!purchasablePlans.length && payload.plan.plan_code === "free") {
         const note = document.createElement("p");
         note.className = "footnote";
-        note.textContent = "ამ პაკეტის შეძენა ჯერ არ არის ჩართული — გადახდის ინტეგრაცია მზადდება.";
-        container.append(note);
+        note.textContent = "ფასიანი პაკეტების შეძენა ჩაირთვება Stripe-ის კონფიგურაციისა და შემოწმების შემდეგ.";
+        actions.append(note);
       }
       if (payload.usage.truncated) {
         const warning = document.createElement("p");
