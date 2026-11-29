@@ -139,6 +139,8 @@ async def create_task(
             "MONTHLY_TASK_LIMIT": (429, "Monthly task limit reached. Upgrade your plan or wait for the next billing period."),
             "ACTIVE_TASK_LIMIT": (429, "Your plan's concurrent task limit has been reached. Wait for an active task to finish."),
             "SUBSCRIPTION_INACTIVE": (402, "Your subscription is inactive or its billing period has expired."),
+            "MONTHLY_AI_BUDGET_LIMIT": (429, "Your organization's estimated monthly AI cost budget has been reached. Wait for the next billing period or upgrade your plan."),
+            "UNPRICED_AI_USAGE_REVIEW": (503, "New tasks are paused because some AI usage has no verified model price. Contact support or wait for pricing review."),
         }
         quota_response = quota_messages.get(str(quota_code))
         if quota_response is None:
