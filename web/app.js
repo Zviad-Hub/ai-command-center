@@ -327,8 +327,13 @@
 
       const actions = $("plan-actions");
       actions.replaceChildren();
+      const subscriptionIsPaidAndActive =
+        payload.plan.plan_code !== "free"
+        && ["active", "trialing"].includes(payload.subscription.status);
       const purchasablePlans = (catalog.plans || []).filter(
-        (item) => item.sales_enabled && item.plan_code !== payload.plan.plan_code
+        (item) => item.sales_enabled
+          && item.plan_code !== payload.plan.plan_code
+          && !subscriptionIsPaidAndActive
       );
       for (const item of purchasablePlans) {
         const upgrade = document.createElement("button");
