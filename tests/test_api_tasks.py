@@ -132,6 +132,54 @@ class TaskIntakeApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 429)
         self.assertIn("Monthly task limit", response.json()["detail"])
 
+    def test_create_task_blocks_when_monthly_ai_budget_is_reached(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[{
+                "id": None,
+                "organization_id": ORG_ID,
+                "title": "Prepare quarterly analysis",
+                "requested_departments": ["finance"],
+                "status": None,
+                "created_at": None,
+                "replayed": False,
+                "quota_code": "MONTHLY_AI_BUDGET_LIMIT",
+            }])
+        )
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "Prepare quarterly analysis",
+                "description": "Analyze the provided quarterly business figures.",
+                "requested_departments": ["finance"],
+            },
+        )
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("AI cost budget", response.json()["detail"])
+
+    def test_create_task_fails_closed_when_usage_has_no_verified_price(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[{
+                "id": None,
+                "organization_id": ORG_ID,
+                "title": "Prepare quarterly analysis",
+                "requested_departments": ["finance"],
+                "status": None,
+                "created_at": None,
+                "replayed": False,
+                "quota_code": "UNPRICED_AI_USAGE_REVIEW",
+            }])
+        )
+        response = self.client.post(
+            f"/v1/organizations/{ORG_ID}/tasks",
+            json={
+                "title": "Prepare quarterly analysis",
+                "description": "Analyze the provided quarterly business figures.",
+                "requested_departments": ["finance"],
+            },
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("no verified model price", response.json()["detail"])
+
     def test_create_task_returns_payment_required_for_inactive_subscription(self):
         app.state.supabase_tasks_transport = httpx.MockTransport(
             lambda request: httpx.Response(200, json=[{
