@@ -30,7 +30,8 @@ class TenantMigrationContractTests(unittest.TestCase):
     def test_owner_membership_is_created_atomically_from_verified_identity(self):
         self.assertIn("caller_id uuid := (select auth.uid())", self.sql)
         self.assertIn("values (normalized_name, caller_id)", self.sql)
-        self.assertIn("values (new_organization_id, caller_id, 'owner', 'active')", self.sql)
+        normalized_sql = " ".join(self.sql.split())
+        self.assertIn("values (new_organization_id, caller_id, 'owner', 'active')", normalized_sql)
         self.assertIn("grant execute on function app_private.create_organization(text) to authenticated", self.sql)
 
     def test_security_definer_functions_pin_search_path(self):
