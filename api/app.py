@@ -4,7 +4,7 @@ Only liveness/readiness probes are exposed until authentication, tenant
 isolation, persistence, and authorization are implemented.
 """
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -38,7 +38,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 
 @app.get("/v1/me")
-async def current_user(user: AuthenticatedUser = __import__("fastapi").Depends(require_authenticated_user)) -> dict[str, str]:
+async def current_user(user: AuthenticatedUser = Depends(require_authenticated_user)) -> dict[str, str]:
     """Return only the authenticated caller's canonical identity."""
     return {"user_id": user.id}
 
