@@ -5,6 +5,8 @@ import time
 from urllib.parse import urlsplit
 import requests
 
+from usage_meter import record_provider_usage
+
 
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -174,6 +176,12 @@ def _ask_fallback_provider(system_prompt, user_prompt, token_limit, config):
         raise RuntimeError(f"{name} fallback provider response was truncated; provider details were withheld.")
     usage = result.get("usage", {})
     tokens = usage.get("completion_tokens", "unknown") if isinstance(usage, dict) else "unknown"
+    record_provider_usage(
+        provider=name,
+        model=result.get("model") or model,
+        usage=usage,
+        request_id=result.get("id"),
+    )
     print(f"[AI BRAIN] {name} fallback response received successfully. Token limit: {token_limit}. Completion tokens: {tokens}.")
     return content.strip()
 
@@ -438,6 +446,12 @@ def ask_ai(system_prompt, user_prompt):
             # ------------------------------------------
 
             usage = result.get("usage", {})
+            record_provider_usage(
+                provider="groq",
+                model=result.get("model") or GROQ_MODEL,
+                usage=usage,
+                request_id=result.get("id"),
+            )
 
             completion_tokens = usage.get(
                 "completion_tokens",
