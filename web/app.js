@@ -47,6 +47,7 @@
     $("logout-button").classList.add("hidden");
     $("auth-password").value = "";
     $("tasks-list").replaceChildren();
+    $("usage-summary").replaceChildren();
     showMessage(authMessage, "სესია დასრულდა. ხელახლა შედი სისტემაში.");
   }
 
@@ -292,11 +293,13 @@
 
   async function loadUsage(silent = true) {
     if (!state.organizationId || state.loadingUsage) return;
+    const organizationId = state.organizationId;
     state.loadingUsage = true;
     try {
       const payload = await apiRequest(
-        `/v1/organizations/${encodeURIComponent(state.organizationId)}/tasks/usage?limit=1000`
+        `/v1/organizations/${encodeURIComponent(organizationId)}/tasks/usage?limit=1000`
       );
+      if (state.organizationId !== organizationId) return;
       const container = $("usage-summary");
       container.replaceChildren();
 
@@ -348,6 +351,9 @@
       if (!silent) showGlobal(error.message, true);
     } finally {
       state.loadingUsage = false;
+      if (state.organizationId && state.organizationId !== organizationId) {
+        void loadUsage(true);
+      }
     }
   }
 
