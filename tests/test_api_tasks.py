@@ -210,6 +210,7 @@ class TaskIntakeApiTests(unittest.TestCase):
                 "prompt_tokens": 100,
                 "completion_tokens": 25,
                 "total_tokens": 125,
+                "cost_usd": "0.000030000000",
                 "created_at": "2026-11-29T00:00:00+00:00",
                 "task_id": TASK_ID,
             }, {
@@ -219,6 +220,7 @@ class TaskIntakeApiTests(unittest.TestCase):
                 "prompt_tokens": 40,
                 "completion_tokens": 10,
                 "total_tokens": 50,
+                "cost_usd": "0.000067500000",
                 "created_at": "2026-11-29T00:01:00+00:00",
                 "task_id": TASK_ID,
             }])
@@ -234,10 +236,36 @@ class TaskIntakeApiTests(unittest.TestCase):
         self.assertEqual(body["by_provider"]["gemini"]["total_tokens"], 50)
         self.assertEqual(body["by_agent"]["finance_analyst"]["total_tokens"], 125)
         self.assertEqual(body["by_agent"]["finance_manager"]["requests"], 1)
-        self.assertIsNone(body["cost_usd"])
+        self.assertTrue(body["cost_complete"])
+        self.assertEqual(body["priced_event_count"], 2)
+        self.assertEqual(body["unpriced_event_count"], 0)
+        self.assertEqual(body["cost_usd"], "0.000097500000")
         self.assertEqual(seen["path"], "/rest/v1/organization_task_usage_events")
         self.assertIn(f"organization_id=eq.{ORG_ID}", seen["query"])
         self.assertEqual(seen["authorization"], "Bearer verified-access-token")
+
+    def test_usage_cost_is_incomplete_when_a_model_has_no_verified_price(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[{
+                "provider": "openrouter",
+                "model": "unpriced-model",
+                "agent": "finance_analyst",
+                "prompt_tokens": 10,
+                "completion_tokens": 5,
+                "total_tokens": 15,
+                "cost_usd": None,
+                "created_at": "2026-11-29T00:00:00+00:00",
+                "task_id": TASK_ID,
+            }])
+        )
+        response = self.client.get(f"/v1/organizations/{ORG_ID}/tasks/usage")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertFalse(body["cost_complete"])
+        self.assertEqual(body["priced_event_count"], 0)
+        self.assertEqual(body["unpriced_event_count"], 1)
+        self.assertIsNone(body["cost_usd"])
+        self.assertIn("incomplete", body["cost_note"])
 
     def test_list_tasks_uses_organization_filter_and_renders_rls_results(self):
         seen = {}
