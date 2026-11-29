@@ -56,7 +56,7 @@ begin
         '[{
             "event_id":"50000000-0000-4000-8000-000000000001",
             "provider":"groq",
-            "model":"test-model",
+            "model":"openai/gpt-oss-120b",
             "agent":"finance_analyst",
             "prompt_tokens":100,
             "completion_tokens":25,
