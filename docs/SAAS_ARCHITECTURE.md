@@ -75,6 +75,7 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 - PostgreSQL migration `0010_tenant_ai_usage_metering.sql` records provider-reported prompt/completion token counts per task in an idempotent, tenant-isolated ledger. The trusted worker persists usage before task completion; authenticated organization members can read aggregated usage through `GET /v1/organizations/{organization_id}/tasks/usage`.
 - PostgreSQL migration `0011_versioned_ai_model_pricing.sql` snapshots an estimated USD token cost per provider call using effective-dated published input/output prices; this is not a provider invoice and excludes taxes, discounts, cache-storage charges, and non-token services. The current price book includes Groq GPT-OSS 120B and Gemini 3.8 Flash; unknown models remain explicitly unpriced. Existing usage events retain their cost snapshot when future price versions are added.
 - PostgreSQL migration `0012_subscription_plans_and_task_quotas.sql` assigns each organization a Free subscription, exposes tenant-visible plan entitlements, and enforces monthly task and concurrent-task limits inside the idempotent task-creation transaction. Paid plan catalog prices are provisional and marked unavailable for purchase until billing checkout/webhooks are deployed.
+- PostgreSQL migration `0014_monthly_ai_cost_budget_guard.sql` adds internal estimated AI-cost thresholds per plan (Free $1, Starter $5, Pro $20, Business $60 per billing period). Task admission is serialized with usage writes; new tasks are paused after the threshold is reached or if a model has no verified price. The dashboard displays the estimated spend and remaining threshold.
 - PostgreSQL migration `0013_stripe_subscription_webhooks.sql` stores verified Stripe event IDs, hashes and timestamps, and synchronizes paid subscriptions through a service-role-only RPC. Duplicate and out-of-order events cannot overwrite newer subscription state.
 - SaaS worker execution explicitly disables access to the shared local Technical workspace. Tenant file access remains unavailable until private tenant-scoped object storage/workspaces are implemented.
 - PostgreSQL CI integration tests cover cross-tenant visibility, owner-only
@@ -223,7 +224,8 @@ development server publicly.
 - Live DNS resolution, persistent DNS challenges, and Pentester customer flow.
 - Telegram, WhatsApp, and email delivery.
 - Live Stripe account/product/price configuration and production webhook/payment verification; paid plans remain disabled until those checks pass.
-- Token/cost quotas, production deployment, monitoring, backup/restore drills, and incident response.
+- Hard per-call cost reservations and cooperative cancellation of already-running work at the AI budget threshold; the current budget guard is an admission threshold, not a strict spend cap.
+- Production deployment, monitoring, backup/restore drills, and incident response.
 
 ## Release gates
 
@@ -238,7 +240,7 @@ A public beta must not open until all of the following pass:
 5. Queue retry behavior, idempotency, and cancellation of unclaimed tasks are tested; cooperative cancellation of running work and scheduler recovery still require validation.
 6. Secret handling, rate limits, abuse controls, and audit logs are reviewed.
 7. Pentester asset verification and exact-scope approval are enforced server-side.
-8. Monthly task and concurrent-task quotas are enforced server-side; Stripe test-mode and live payment/webhook verification, paid-plan activation, and token/cost quotas remain release gates.
+8. Monthly task/concurrent-task quotas and estimated AI-budget admission thresholds are enforced server-side; hard per-call spending caps, Stripe test-mode/live payment verification, and paid-plan activation remain release gates.
 9. End-to-end tests cover signup through task completion and notifications.
 10. Deployment, monitoring, incident response, and privacy/legal materials are ready.
 
