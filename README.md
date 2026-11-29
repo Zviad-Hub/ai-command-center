@@ -349,6 +349,22 @@ process consumes queued tasks and requires `SUPABASE_SERVICE_ROLE_KEY` only
 in its trusted server-side environment. Never put that key in the browser or
 public API configuration.
 
+### Local container smoke run
+
+The API and the separate worker can be started with Docker Compose:
+
+```bash
+cp .env.example .env
+# Fill in the Supabase URL/publishable key, worker-only service-role key,
+# and the AI provider credentials you intend to use.
+docker compose up --build -d
+docker compose logs -f api worker
+```
+
+The dashboard binds to `127.0.0.1:8000` by default. Put a TLS reverse
+proxy in front of it before any public exposure. The service-role key is
+passed only to the worker container, never to the API or browser.
+
 This is **not production-ready**. Password reset, full email-confirmation UX,
 member administration/invitations, rate limiting and abuse protection,
 tenant-scoped file storage, worker deployment/lease renewal/monitoring, billing,
