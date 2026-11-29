@@ -157,7 +157,11 @@ def _validate_claim(task: dict[str, Any]) -> tuple[str, str, str, list[str]]:
 
 def process_one(queue: SupabaseQueueClient) -> bool:
     """Claim and process one task. Returns False when the queue is empty."""
-    task = queue.claim_next()
+    try:
+        task = queue.claim_next()
+    except Exception as exc:
+        logger.error("Could not claim a task; error_type=%s", type(exc).__name__)
+        return False
     if task is None:
         return False
 
