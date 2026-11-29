@@ -161,6 +161,59 @@ class TaskIntakeApiTests(unittest.TestCase):
         response = self.client.get(f"/v1/organizations/{ORG_ID}/tasks?limit=1000")
         self.assertEqual(response.status_code, 422)
 
+    def test_get_task_result_returns_completed_result_through_rls_scoped_jwt(self):
+        seen = {}
+
+        def handler(request):
+            seen["authorization"] = request.headers.get("authorization")
+            seen["path"] = request.url.path
+            seen["query"] = request.url.query.decode()
+            return httpx.Response(200, json=[{
+                "id": TASK_ID,
+                "status": "completed",
+                "result": {"overall_status": "REVIEW_REQUIRED", "results": []},
+                "error_code": None,
+            }])
+
+        app.state.supabase_tasks_transport = httpx.MockTransport(handler)
+        response = self.client.get(
+            f"/v1/organizations/{ORG_ID}/tasks/{TASK_ID}/result"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "completed")
+        self.assertEqual(response.json()["result"]["overall_status"], "REVIEW_REQUIRED")
+        self.assertEqual(seen["authorization"], "Bearer verified-access-token")
+        self.assertEqual(seen["path"], "/rest/v1/organization_tasks")
+        self.assertIn("result", seen["query"])
+        self.assertIn(f"id=eq.{TASK_ID}", seen["query"])
+        self.assertIn(f"organization_id=eq.{ORG_ID}", seen["query"])
+
+    def test_get_task_result_hides_result_until_execution_completes(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[{
+                "id": TASK_ID,
+                "status": "running",
+                "result": None,
+                "error_code": None,
+            }])
+        )
+        response = self.client.get(
+            f"/v1/organizations/{ORG_ID}/tasks/{TASK_ID}/result"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "running")
+        self.assertIsNone(response.json()["result"])
+
+    def test_get_task_result_returns_404_for_missing_or_other_tenant_task(self):
+        app.state.supabase_tasks_transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=[])
+        )
+        response = self.client.get(
+            f"/v1/organizations/{ORG_ID}/tasks/{TASK_ID}/result"
+        )
+        self.assertEqual(response.status_code, 404)
+
     def test_task_routes_require_authentication(self):
         app.dependency_overrides.pop(require_authenticated_user, None)
         try:
