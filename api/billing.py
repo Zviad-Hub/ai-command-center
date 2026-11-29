@@ -209,7 +209,7 @@ async def create_checkout_session(
         arguments["customer"] = customer_id
 
     try:
-        session = stripe.checkout.Session.create(**arguments)
+        session = await asyncio.to_thread(stripe.checkout.Session.create, **arguments)
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Stripe could not create a checkout session.") from exc
 
@@ -250,7 +250,8 @@ async def create_billing_portal_session(
     if not isinstance(customer_id, str) or not customer_id.startswith("cus_"):
         raise HTTPException(status_code=409, detail="The organization has no Stripe customer yet.")
     try:
-        session = stripe.billing_portal.Session.create(
+        session = await asyncio.to_thread(
+            stripe.billing_portal.Session.create,
             customer=customer_id,
             return_url=success_url,
             api_key=secret_key,
