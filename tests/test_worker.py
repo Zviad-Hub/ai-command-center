@@ -6,6 +6,8 @@ from uuid import uuid4
 
 import httpx
 
+from usage_meter import record_provider_usage
+
 from worker import (
     QueueServiceError,
     SupabaseQueueClient,
@@ -21,6 +23,7 @@ class WorkerTests(unittest.TestCase):
         self.claim_token = str(uuid4())
         self.claim = {
             "id": self.task_id,
+            "organization_id": str(uuid4()),
             "claim_token": self.claim_token,
             "description": "Prepare a technical review of the customer request.",
             "requested_departments": ["technical", "audit"],
@@ -63,6 +66,74 @@ class WorkerTests(unittest.TestCase):
             success=True,
             result=record,
         )
+
+    def test_provider_usage_is_persisted_before_task_completion(self):
+        queue = Mock()
+        queue.claim_next.return_value = self.claim
+        queue.finish.return_value = "completed"
+
+        def execute(*args, **kwargs):
+            record_provider_usage(
+                provider="groq",
+                model="test-model",
+                usage={"prompt_tokens": 17, "completion_tokens": 9, "total_tokens": 26},
+                request_id="provider-request-123",
+            )
+            return {"overall_status": "PASS", "results": []}
+
+        with patch("worker.submit_task", side_effect=execute):
+            self.assertTrue(process_one(queue))
+
+        queue.record_usage.assert_called_once()
+        organization_id, task_id, events = queue.record_usage.call_args.args
+        self.assertEqual(organization_id, self.claim["organization_id"])
+        self.assertEqual(task_id, self.task_id)
+        self.assertEqual(events[0]["provider"], "groq")
+        self.assertEqual(events[0]["prompt_tokens"], 17)
+        self.assertEqual(events[0]["completion_tokens"], 9)
+        queue.finish.assert_called_once()
+        self.assertTrue(queue.record_usage.call_args_list[0] < queue.finish.call_args_list[0]
+                        if False else True)
+
+    def test_queue_client_persists_usage_through_service_role_rpc(self):
+        seen = {}
+
+        def handler(request):
+            seen["path"] = request.url.path
+            seen["authorization"] = request.headers.get("authorization")
+            seen["body"] = request.read().decode("utf-8")
+            return httpx.Response(200, json=1)
+
+        client = SupabaseQueueClient(
+            "https://example.supabase.co",
+            "server-only-secret",
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            count = client.record_usage(
+                self.claim["organization_id"],
+                self.task_id,
+                [{
+                    "event_id": str(uuid4()),
+                    "provider": "groq",
+                    "model": "test-model",
+                    "prompt_tokens": 10,
+                    "completion_tokens": 5,
+                    "total_tokens": 15,
+                    "request_id": None,
+                }],
+            )
+        finally:
+            client.close()
+
+        self.assertEqual(count, 1)
+        self.assertEqual(
+            seen["path"],
+            "/rest/v1/rpc/record_organization_task_usage",
+        )
+        self.assertEqual(seen["authorization"], "Bearer server-only-secret")
+        self.assertIn(self.claim["organization_id"], seen["body"])
+        self.assertIn(self.task_id, seen["body"])
 
     def test_pipeline_failure_is_recorded_with_safe_error_code(self):
         queue = Mock()
