@@ -334,9 +334,27 @@ Use the task ID to identify a run. Treat the saved record as an execution log, n
 | Pentester returns `PREPARATION_ONLY` or `PASSIVE_REVIEW_ONLY` | The department has prepared a defensive analysis only. Check the independent review and scope gaps; no active testing was performed. |
 | GitHub Actions fails | Open the failed run, inspect the first failing step and its logs, and confirm dependencies and repository secrets are configured. Do not expose secret values in logs. |
 
+## SaaS API foundation (in development)
+
+A separate FastAPI entry point now exists at `api.app:app`. It includes
+liveness/readiness probes, a minimal Supabase Auth-verified `GET /v1/me`
+identity endpoint, and conservative response security headers. Configure
+`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` on the server to use the
+identity endpoint.
+
+This is **not yet the customer SaaS product**: registration UI, tenant
+membership and database RLS, task submission, durable scheduling, billing,
+notifications, and production deployment are still unimplemented. The
+readiness endpoint intentionally returns HTTP 503 until the remaining
+security and infrastructure gates are complete. Do not expose the development
+API publicly or treat it as production-ready.
+
+See [SaaS architecture and release gates](docs/SAAS_ARCHITECTURE.md) for the
+implementation plan and current limitations.
+
 ## Development status
 
-This is an actively developed project. The latest offline GitHub Actions validation passed **350 automated tests** and the Director routing stress scorecard at **10/10**. Coverage includes Director routing, Task Manager orchestration, Technical Manager planning and safe workspace evidence handoff, Technical Workbench path/approval/backup/test safeguards, independent-review gates, Finance/Business/Tenders specialist workflows, Pentester safety controls, and provider/workflow error redaction. These deterministic tests validate software behavior and report structure, not factual accuracy or the live quality of every AI provider. The live AI department suite remains an explicit opt-in because it consumes API quota; provider health is checked before department calls.
+This is an actively developed project. The latest offline GitHub Actions validation passed **401 automated tests** and the Director routing stress scorecard at **10/10**. Coverage includes Director routing, Task Manager orchestration, Technical Manager planning and safe workspace evidence handoff, Technical Workbench path/approval/backup/test safeguards, independent-review gates, Finance/Business/Tenders specialist workflows, Pentester safety controls, and provider/workflow error redaction. These deterministic tests validate software behavior and report structure, not factual accuracy or the live quality of every AI provider. The live AI department suite remains an explicit opt-in because it consumes API quota; provider health is checked before department calls.
 
 When contributing:
 
