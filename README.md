@@ -386,13 +386,20 @@ template does not provide CAPTCHA or bot-abuse detection.
 
 This is **not production-ready**. Production Supabase Auth configuration,
 signup/recovery email templates, verified SMTP delivery and end-to-end email
-callback testing, member administration/invitations, rate limiting and abuse protection,
-tenant-scoped file storage, production worker deployment/scaling/monitoring,
-live Stripe account configuration and payment verification, cost-based plan
-quotas, notifications, backups, and incident response remain outstanding.
-Token usage metering and estimated cost snapshots are implemented, but they
-are not yet hard spending limits. The readiness endpoint intentionally
-returns HTTP 503 until production security and infrastructure gates are met.
+callback testing, member administration/invitations, live Nginx proxy
+deployment, CAPTCHA/bot-abuse controls, tenant-scoped file storage, production
+worker deployment/scaling/monitoring, live Stripe account configuration and
+payment verification, hard per-call spending caps, notifications, backups,
+and incident response remain outstanding.
+
+Monthly AI cost admission thresholds are implemented and displayed using
+versioned token-price snapshots: Free $1, Starter $5, Pro $20, Business $60
+per billing period. New work is paused when a threshold is reached or an AI
+model has no verified price. This is a **soft admission guard**, not a strict
+spending cap: already-running tasks can still finish above the threshold.
+Token costs are estimates, not provider invoices. The readiness endpoint
+intentionally returns HTTP 503 until production security and infrastructure
+gates are met.
 
 The repository is public: do not submit confidential customer information
 through the dashboard until the repository and deployment configuration have
