@@ -74,6 +74,32 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 - Readiness remains HTTP 503 until production database, queue, and deployment
   configuration are complete.
 
+## Container deployment scaffold
+
+The repository includes a non-root Python image and a two-service Compose
+configuration. The API container receives only the Supabase publishable key;
+the separate worker container receives the service-role credential and
+operator-side AI provider keys. Both containers use read-only root filesystems,
+drop Linux capabilities, and enable `no-new-privileges`. The API port binds to
+localhost by default so a TLS reverse proxy can sit in front of it.
+
+For a local integration smoke test:
+
+```bash
+cp .env.example .env
+# Edit .env with your Supabase project URL, publishable key, worker-only
+# service-role key, and the AI provider key(s) you intend to use.
+docker compose up --build -d
+docker compose logs -f api worker
+```
+
+The browser UI is available at `http://127.0.0.1:8000` on the host. For any
+public environment, configure HTTPS at a reverse proxy, authentication rate
+limits, CAPTCHA/abuse controls, secret management/rotation, monitoring,
+backups, and restore drills before accepting customers. This Compose file is
+a deployment scaffold, not a production-readiness certification. Never copy
+`SUPABASE_SERVICE_ROLE_KEY` into the API service or frontend.
+
 ## Configuration and local smoke test
 
 Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the API environment. Run the worker separately with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; the service-role secret must exist only in the worker's secret store, never in the API's public configuration or browser bundle. Start it with `python worker.py` (or `python worker.py --once` for a one-task smoke run).
