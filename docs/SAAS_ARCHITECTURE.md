@@ -71,6 +71,7 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 - Authenticated `DELETE /v1/organizations/{organization_id}/tasks/{task_id}` allows the task creator or an organization admin to cancel work that has not yet been claimed; active work returns a conflict.
 - Authenticated `GET /v1/organizations/{organization_id}/tasks/{task_id}/result`: returns a task result only when PostgreSQL RLS confirms membership in the task's organization; unknown or cross-tenant tasks both return 404.
 - Independent `worker.py` process: polls the queue with a server-only service-role credential, runs Director/department orchestration without local JSON persistence, honors customer-selected departments, stores bounded results, and records safe retryable failures.
+- PostgreSQL migration `0010_tenant_ai_usage_metering.sql` records provider-reported prompt/completion token counts per task in an idempotent, tenant-isolated ledger. The trusted worker persists usage before task completion; authenticated organization members can read aggregated usage through `GET /v1/organizations/{organization_id}/tasks/usage`.
 - SaaS worker execution explicitly disables access to the shared local Technical workspace. Tenant file access remains unavailable until private tenant-scoped object storage/workspaces are implemented.
 - PostgreSQL CI integration tests cover cross-tenant visibility, owner-only
   role changes, administrator restrictions, owner protection, and direct-write
@@ -131,7 +132,7 @@ development server publicly.
 - Private tenant-scoped object storage/workspaces, upload validation, retention, and production persistence for customer files.
 - Live DNS resolution, persistent DNS challenges, and Pentester customer flow.
 - Telegram, WhatsApp, and email delivery.
-- Billing, usage/cost metering, quotas, production deployment, monitoring,
+- Billing, verified provider price book and monetary cost calculation, per-plan quotas, production deployment, monitoring,
   backup/restore drills, and incident response.
 
 ## Release gates
