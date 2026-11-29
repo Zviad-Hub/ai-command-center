@@ -591,7 +591,7 @@
     if (!tokenHash || !["recovery", "signup"].includes(type)) return;
 
     // Remove the one-time token from the address bar and browser history immediately.
-    window.history.replaceState({}, "", window.location.pathname);
+    window.history.replaceState({}, "", "/");
     try {
       const payload = await apiRequest("/v1/auth/verify", {
         method: "POST",
