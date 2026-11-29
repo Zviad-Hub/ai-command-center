@@ -14,6 +14,19 @@ select public.create_organization('Quota Test Organization');
 
 reset role;
 
+do $
+declare
+    default_plan text;
+begin
+    select plan_code into default_plan
+    from public.organization_subscriptions
+    where organization_id = (select id from quota_test_org);
+    if default_plan <> 'free' then
+        raise exception 'new organization was not assigned the Free plan';
+    end if;
+end;
+$;
+
 -- A small private test plan makes both quota boundaries deterministic.
 insert into public.ai_subscription_plans (
     plan_code, display_name, monthly_price_usd,
