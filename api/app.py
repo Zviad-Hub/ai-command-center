@@ -1,8 +1,4 @@
-"""Minimal, deliberately fail-closed HTTP entry point.
-
-Only liveness/readiness probes are exposed until authentication, tenant
-isolation, persistence, and authorization are implemented.
-"""
+"""Minimal, deliberately fail-closed HTTP entry point."""
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
@@ -11,6 +7,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from api.auth import AuthenticatedUser, require_authenticated_user
+from api.organizations import router as organizations_router
+
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Apply conservative defaults to every API response."""
@@ -28,13 +26,14 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 app = FastAPI(
     title="AI Command Center API",
-    version="0.1.0",
+    version="0.2.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
 )
 
 app.add_middleware(SecurityHeadersMiddleware)
+app.include_router(organizations_router)
 
 
 @app.get("/v1/me")
@@ -58,7 +57,7 @@ async def readiness() -> JSONResponse:
             "status": "not_ready",
             "checks": {
                 "authentication": "integration_added_not_production_configured",
-                "tenant_isolation": "not_implemented",
+                "tenant_isolation": "database_rls_migration_added_not_production_verified",
                 "database": "not_implemented",
                 "task_queue": "not_implemented",
             },
