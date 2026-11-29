@@ -16,6 +16,20 @@ permissions:
 jobs:
   technical-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_only_password
+          POSTGRES_DB: ai_command_center_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ai_command_center_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Checkout repository
@@ -32,6 +46,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Run PostgreSQL tenant isolation integration tests
+        env:
+          PGPASSWORD: ci_test_only_password
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+          psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file tests/sql/postgres_auth_fixture.sql
+          psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file supabase/migrations/0001_tenant_core.sql
+          psql --host 127.0.0.1 --username postgres --dbname ai_command_center_test --file tests/sql/test_tenant_rls.sql
 
       - name: Run Technical Department regression tests
         run: |
