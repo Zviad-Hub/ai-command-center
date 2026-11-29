@@ -133,6 +133,17 @@ async def create_task(
     if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
         raise HTTPException(status_code=503, detail="Task service returned an invalid response.")
     row = rows[0]
+    quota_code = row.get("quota_code")
+    if quota_code is not None:
+        quota_messages = {
+            "MONTHLY_TASK_LIMIT": (429, "Monthly task limit reached. Upgrade your plan or wait for the next billing period."),
+            "ACTIVE_TASK_LIMIT": (429, "Your plan's concurrent task limit has been reached. Wait for an active task to finish."),
+            "SUBSCRIPTION_INACTIVE": (402, "Your subscription is inactive or its billing period has expired."),
+        }
+        quota_response = quota_messages.get(str(quota_code))
+        if quota_response is None:
+            raise HTTPException(status_code=503, detail="Task service returned an invalid quota status.")
+        raise HTTPException(status_code=quota_response[0], detail=quota_response[1])
     if not isinstance(row.get("id"), str) or not isinstance(row.get("replayed"), bool):
         raise HTTPException(status_code=503, detail="Task service returned an invalid response.")
     replayed = row["replayed"]
