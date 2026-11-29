@@ -172,3 +172,6 @@ textarea { resize: vertical; min-height: 130px; line-height: 1.6; }
 
 .plan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
 .plan-actions .footnote { margin: 0; align-self: center; }
+
+.auth-forgot { align-self: flex-start; margin-top: 4px; }
+#password-reset-form { margin-top: 14px; }
