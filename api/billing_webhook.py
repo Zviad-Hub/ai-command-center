@@ -146,6 +146,10 @@ async def receive_stripe_webhook(request: Request) -> dict[str, Any]:
         if event_type == "checkout.session.completed" and _get(event_object, "mode") != "subscription":
             return {"received": True, "ignored": True}
         subscription_id = _get(event_object, "subscription")
+        if subscription_id is None:
+            parent = _get(event_object, "parent", {})
+            subscription_details = _get(parent, "subscription_details", {})
+            subscription_id = _get(subscription_details, "subscription")
         if isinstance(subscription_id, dict):
             subscription_id = _get(subscription_id, "id")
     if not isinstance(subscription_id, str) or not subscription_id.startswith("sub_"):
