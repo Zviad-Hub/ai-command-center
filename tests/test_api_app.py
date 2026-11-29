@@ -29,7 +29,16 @@ class ApiHealthTests(unittest.TestCase):
             set(body["checks"]),
             {"authentication", "tenant_isolation", "database", "task_queue"},
         )
-        self.assertTrue(all(value == "not_implemented" for value in body["checks"].values()))
+        self.assertEqual(
+            body["checks"]["authentication"],
+            "integration_added_not_production_configured",
+        )
+        self.assertTrue(
+            all(
+                body["checks"][name] == "not_implemented"
+                for name in ("tenant_isolation", "database", "task_queue")
+            )
+        )
 
     def test_current_user_requires_bearer_authentication(self):
         response = self.client.get("/v1/me")
