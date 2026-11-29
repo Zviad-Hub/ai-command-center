@@ -45,6 +45,8 @@ def _usage_agent_label(system_prompt):
     first_line = lines[0][:160] if lines else "agent"
     match = re.match(r"^(?:you are|role:)\s*(.+)$", first_line, re.IGNORECASE)
     label = match.group(1) if match else first_line
+    label = re.split(r"[.!?:;]", label, maxsplit=1)[0]
+    label = re.sub(r"^(?:a|an)\\s+", "", label, flags=re.IGNORECASE)
     label = re.sub(r"[^a-zA-Z0-9_-]+", "_", label.lower()).strip("_")
     return label[:80] or "agent"
 
