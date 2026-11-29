@@ -65,6 +65,7 @@ class WorkerTests(unittest.TestCase):
     def test_pipeline_failure_is_recorded_with_safe_error_code(self):
         queue = Mock()
         queue.claim_next.return_value = self.claim
+        queue.finish.return_value = "queued"
         with patch("worker.submit_task", side_effect=RuntimeError("private provider detail")):
             self.assertTrue(process_one(queue))
 
