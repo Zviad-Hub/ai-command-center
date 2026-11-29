@@ -38,60 +38,59 @@ departments: Media, Tenders, Finance, Business, Pentester, Technical, and Audit.
 ## Implemented foundation
 
 - FastAPI application with docs endpoints disabled by default.
-- Supabase Auth bearer-token verification through the Auth `/user` endpoint.
-  Invalid/expired tokens return 401; provider outages fail closed with 503.
-- Supabase Auth API proxy endpoints for registration, password login, refresh,
-  and logout. Provider credentials are server-side configuration; registration
-  returns a generic confirmation message to reduce account enumeration.
-- Login and refresh return only allowlisted session fields. Raw provider error
-  payloads and passwords are never returned by the API.
-- Authenticated `GET /v1/me` returns only the verified user ID.
-- Conservative security response headers on API responses.
+- Supabase Auth API proxy for registration, password login, refresh, and logout.
+- Supabase Auth bearer-token verification; invalid tokens return 401 and
+  provider outages fail closed with 503.
+- Sanitized validation errors prevent submitted passwords and refresh tokens
+  from being echoed in API error responses.
 - PostgreSQL migration `0001_tenant_core.sql`: organizations and memberships,
-  RLS policies, read-only client grants, and an atomic private organization
-  creation function deriving the owner from `auth.uid()`.
-- PostgreSQL migration `0002_organization_api_rpc.sql`: a narrow public RPC
-  wrapper for authenticated organization creation. The wrapper is
-  SECURITY INVOKER and delegates to the private SECURITY DEFINER function.
-- Authenticated `GET /v1/organizations` reads through the caller's JWT and
-  relies on database RLS to return only organizations the caller may see.
-- Authenticated `POST /v1/organizations` invokes the RPC using the caller's
-  JWT. The API does not accept or forward a caller-supplied owner/user ID.
-- PostgreSQL CI integration tests apply both migrations and verify two-user
-  tenant isolation, owner creation, and denial of direct client writes.
-- Liveness endpoint: `GET /health/live`. Readiness intentionally remains
-  HTTP 503 until production database, queue, and deployment configuration are
-  complete.
+  RLS policies, read-only client grants, and atomic owner creation from
+  `auth.uid()`.
+- PostgreSQL migration `0002_organization_api_rpc.sql`: authenticated
+  organization creation through a SECURITY INVOKER public RPC.
+- PostgreSQL migration `0003_organization_member_management.sql`: role
+  changes and member removal through narrow, server-authorized RPCs.
+- Authenticated `GET /v1/organizations` and `POST /v1/organizations`.
+- Authenticated `GET /v1/organizations/{organization_id}/members`, protected
+  by RLS; only the member themself or organization admins can see membership.
+- Authenticated `PATCH /v1/organizations/{organization_id}/members/{user_id}/role`:
+  only the organization owner can promote/demote members; owner role is immutable
+  through this endpoint.
+- Authenticated `DELETE /v1/organizations/{organization_id}/members/{user_id}`:
+  owners may remove admins/members; admins may remove members only; nobody can
+  remove the owner or themselves through this endpoint.
+- PostgreSQL CI integration tests cover cross-tenant visibility, owner-only
+  role changes, administrator restrictions, owner protection, and direct-write
+  denial.
+- Readiness remains HTTP 503 until production database, queue, and deployment
+  configuration are complete.
 
-## Local API smoke test
+## Configuration and local smoke test
 
 Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the server environment.
-The publishable key is not a service-role credential. Never commit real values
-or expose a Supabase secret/service-role key to customers.
+Never commit real values or expose a service-role key to customers.
 
-Install requirements and run from the repository root:
+Run from the repository root:
 
 ```bash
 uvicorn api.app:app --host 127.0.0.1 --port 8000
 ```
 
-Test `POST /v1/auth/register`, `POST /v1/auth/login`,
-`POST /v1/auth/refresh`, `POST /v1/auth/logout`, `GET /v1/me`,
-`GET /v1/organizations`, and `POST /v1/organizations` using a configured
-Supabase project. Do not expose this development server publicly.
+Test the authentication endpoints, `GET /v1/me`, organization endpoints, and
+membership endpoints using a configured Supabase project. Do not expose this
+development server publicly.
 
 ## Not implemented yet — do not advertise as available
 
-- Customer registration/login UI, password reset UI, and a configured
-  production Supabase project with verified email delivery.
-- Invitation flow, membership changes, role-management endpoints, and
-  organization administration UI.
-- Application-level rate limiting, abuse monitoring, and production CAPTCHA
-  policy for public signup/login endpoints; configure provider limits and
-  gateway rate limits before public exposure.
+- Customer registration/login UI, password reset UI, production Supabase
+  configuration, and verified email delivery.
+- Invitations, invitation email delivery, organization administration UI,
+  and owner transfer.
+- Application-level rate limiting, abuse monitoring, and CAPTCHA policy for
+  public auth endpoints; configure these before public exposure.
 - Customer task submission API or browser UI.
 - Durable scheduler, worker queue, Redis, private object storage, and
-  production-grade general-purpose persistence for agent tasks.
+  production persistence for agent tasks.
 - Live DNS resolution, persistent DNS challenges, and Pentester customer flow.
 - Telegram, WhatsApp, and email delivery.
 - Billing, usage/cost metering, quotas, production deployment, monitoring,
