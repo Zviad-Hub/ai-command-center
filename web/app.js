@@ -347,7 +347,7 @@
       active.textContent = `ერთდროულად აქტიური: ${number(payload.usage.active_tasks)} / ${number(payload.usage.concurrent_task_limit)}`;
       container.append(active);
 
-      if (payload.usage.monthly_ai_budget_usd !== null) {
+      if (payload.usage.monthly_ai_budget_usd !== null && payload.usage.monthly_ai_budget_usd !== undefined) {
         const budget = document.createElement("p");
         budget.className = "subscription-usage";
         if (payload.usage.monthly_ai_cost_complete && payload.usage.monthly_ai_cost_usd !== null) {
