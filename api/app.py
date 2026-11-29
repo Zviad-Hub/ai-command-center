@@ -78,7 +78,7 @@ async def readiness() -> JSONResponse:
                 "authentication": "integration_added_not_production_configured",
                 "tenant_isolation": "database_rls_migration_added_not_production_verified",
                 "database": "not_implemented",
-                "task_queue": "not_implemented",
+                "task_queue": "durable_queue_added_worker_requires_production_deployment",
             },
         },
     )
