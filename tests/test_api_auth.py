@@ -1,0 +1,91 @@
+import os
+import unittest
+from unittest.mock import patch
+
+import httpx
+
+from api.auth import (
+    AuthenticationError,
+    AuthenticationProviderUnavailable,
+    verify_supabase_access_token,
+)
+
+
+class SupabaseTokenVerificationTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.env = patch.dict(
+            os.environ,
+            {
+                "SUPABASE_URL": "https://example.supabase.co",
+                "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test_key",
+            },
+            clear=False,
+        )
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    async def test_valid_token_returns_canonical_user_id(self):
+        def handler(request):
+            self.assertEqual(request.url.path, "/auth/v1/user")
+            self.assertEqual(request.headers["apikey"], "sb_publishable_test_key")
+            self.assertEqual(request.headers["authorization"], "Bearer valid-token")
+            return httpx.Response(200, json={"id": "user-123"})
+
+        transport = httpx.MockTransport(handler)
+        user = await verify_supabase_access_token("valid-token", transport=transport)
+        self.assertEqual(user.id, "user-123")
+
+    async def test_invalid_token_is_rejected(self):
+        transport = httpx.MockTransport(
+            lambda request: httpx.Response(401, json={"message": "invalid"})
+        )
+        with self.assertRaises(AuthenticationError):
+            await verify_supabase_access_token("bad-token", transport=transport)
+
+    async def test_provider_error_fails_closed_as_unavailable(self):
+        transport = httpx.MockTransport(
+            lambda request: httpx.Response(503, json={"message": "offline"})
+        )
+        with self.assertRaises(AuthenticationProviderUnavailable):
+            await verify_supabase_access_token("valid-token", transport=transport)
+
+    async def test_network_failure_fails_closed(self):
+        def handler(request):
+            raise httpx.ConnectError("offline")
+
+        transport = httpx.MockTransport(handler)
+        with self.assertRaises(AuthenticationProviderUnavailable):
+            await verify_supabase_access_token("valid-token", transport=transport)
+
+    async def test_missing_provider_configuration_fails_closed(self):
+        with patch.dict(os.environ, {"SUPABASE_URL": "", "SUPABASE_PUBLISHABLE_KEY": ""}):
+            with self.assertRaises(AuthenticationProviderUnavailable):
+                await verify_supabase_access_token("valid-token")
+
+    async def test_non_https_provider_url_is_rejected(self):
+        with patch.dict(
+            os.environ,
+            {
+                "SUPABASE_URL": "http://example.supabase.co",
+                "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test_key",
+            },
+        ):
+            with self.assertRaises(AuthenticationProviderUnavailable):
+                await verify_supabase_access_token("valid-token")
+
+    async def test_malformed_provider_identity_fails_closed(self):
+        transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"id": 123})
+        )
+        with self.assertRaises(AuthenticationProviderUnavailable):
+            await verify_supabase_access_token("valid-token", transport=transport)
+
+    async def test_empty_token_is_rejected_before_provider_call(self):
+        with self.assertRaises(AuthenticationError):
+            await verify_supabase_access_token("  ")
+
+
+if __name__ == "__main__":
+    unittest.main()
