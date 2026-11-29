@@ -68,6 +68,12 @@ async def customer_dashboard() -> FileResponse:
     return FileResponse(WEB_DIR / "index.html", media_type="text/html")
 
 
+@app.get("/auth/confirm", include_in_schema=False)
+async def auth_email_confirmation() -> FileResponse:
+    """Serve the same-origin dashboard for Supabase signup/recovery token exchange."""
+    return FileResponse(WEB_DIR / "index.html", media_type="text/html")
+
+
 @app.get("/v1/me")
 async def current_user(user: AuthenticatedUser = Depends(require_authenticated_user)) -> dict[str, str]:
     """Return only the authenticated caller's canonical identity."""
