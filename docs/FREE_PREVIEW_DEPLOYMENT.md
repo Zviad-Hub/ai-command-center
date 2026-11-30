@@ -16,7 +16,7 @@ The repository is public, so do not submit confidential customer data or real cu
 1. Create a Supabase project on its Free plan.
 2. Copy the project URL and publishable key for the API.
 3. Copy the service-role key separately for GitHub Actions only.
-4. Apply all migrations in `supabase/migrations` in numeric order, from `0001` through `0014`.
+4. Apply the 14 SQL migrations in `supabase/migrations` in numeric order: `0001_tenant_core.sql` through `0014_monthly_ai_cost_budget_guard.sql`.
 5. In Supabase Authentication → URL Configuration, set the Site URL to the Render API URL and add `https://YOUR-RENDER-HOSTNAME.onrender.com/auth/confirm` to Redirect URLs.
 6. Configure the signup and recovery email templates as described in `docs/SAAS_ARCHITECTURE.md`. For real users, configure SMTP and test email delivery first.
 
@@ -26,7 +26,7 @@ Never put the service-role key in Render's API environment, browser code, GitHub
 
 1. Open Render → New → Blueprint.
 2. Connect `Zviad-Hub/ai-command-center`.
-3. Select branch `preview/free-render-github-worker`.
+3. Select branch `main` (the free-preview changes have already been merged).
 4. Review the Blueprint: it must show exactly one service, `ai-command-center-api`, with the **Free** plan.
 5. Add these API environment values when prompted:
    - `SUPABASE_URL`: Supabase project URL.
