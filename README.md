@@ -12,6 +12,7 @@
 - [Setup](#setup)
 - [Run locally](#run-locally)
 - [Run through GitHub Actions](#run-through-github-actions)
+- [Free hosted preview](docs/FREE_PREVIEW_DEPLOYMENT.md)
 - [How to write a good CEO task](#how-to-write-a-good-ceo-task)
 - [Task examples](#task-examples)
 - [Task history](#task-history)
