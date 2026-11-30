@@ -33,7 +33,7 @@ jobs:
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0
 
       - name: Validate required secrets
         shell: bash
@@ -56,7 +56,7 @@ jobs:
               echo "Migration 0001 is already recorded as applied; leaving it untouched."
             else
               echo "Migration 0001 was run manually but is not in Supabase migration history."
-              supabase migration repair --status applied 0001 --remote --yes
+              supabase migration repair 0001 --status applied --remote --yes
             fi
           else
             cat "$status_file"
