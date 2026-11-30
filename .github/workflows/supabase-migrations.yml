@@ -52,11 +52,11 @@ jobs:
           status_file="$(mktemp)"
           if supabase migration list --remote >"$status_file" 2>&1; then
             cat "$status_file"
-            if grep -Eq '│[[:space:]]*0001[[:space:]]*│' "$status_file"; then
+            if awk -F'│' '$2 ~ /^[[:space:]]*0001[[:space:]]*$/ { found=1 } END { exit !found }' "$status_file"; then
               echo "Migration 0001 is already recorded as applied; leaving it untouched."
             else
               echo "Migration 0001 was run manually but is not in Supabase migration history."
-              supabase migration repair 0001 --status applied --remote --yes
+              supabase migration repair --status applied 0001 --remote --yes
             fi
           else
             cat "$status_file"
