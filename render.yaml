@@ -1,12 +1,13 @@
-# Render Blueprint for the AI Command Center.
-# Initial always-on baseline; review compute costs in Render before creating services.
-# Secrets are entered in Render and are never committed to GitHub.
+# Free preview: one Render web service for the authenticated customer API.
+# The durable queue worker runs as a scheduled GitHub Actions job in this
+# public repository. This is a test/demo topology, not a production topology.
+# Never place service-role or AI provider secrets in this file.
 
 services:
   - type: web
     name: ai-command-center-api
     runtime: docker
-    plan: starter
+    plan: free
     region: frankfurt
     dockerfilePath: ./Dockerfile
     dockerContext: .
@@ -23,50 +24,3 @@ services:
         sync: false
       - key: BILLING_WEBHOOK_ENABLED
         value: "false"
-
-  - type: worker
-    name: ai-command-center-worker
-    runtime: docker
-    plan: starter
-    region: frankfurt
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
-    dockerCommand: python worker.py --poll-seconds 2
-    envVars:
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: GROQ_API_KEY
-        sync: false
-      - key: TAVILY_API_KEY
-        sync: false
-      - key: AI_ORGANIZATION_SEMANTIC_AUDIT
-        value: "1"
-
-  - type: web
-    name: ai-command-center-webhook
-    runtime: docker
-    plan: starter
-    region: frankfurt
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
-    dockerCommand: uvicorn api.billing_webhook_app:app --host 0.0.0.0 --port 10000
-    healthCheckPath: /health/live
-    envVars:
-      - key: PORT
-        value: "10000"
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
-      - key: STRIPE_PRICE_STARTER
-        sync: false
-      - key: STRIPE_PRICE_PRO
-        sync: false
-      - key: STRIPE_PRICE_BUSINESS
-        sync: false
