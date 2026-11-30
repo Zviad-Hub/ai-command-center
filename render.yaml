@@ -1,6 +1,7 @@
 # Render Blueprint for the AI Command Center.
-# Initial always-on baseline; review compute costs in Render before creating services.
-# Secrets are entered in Render and are never committed to GitHub.
+# Two-service baseline: customer API + durable task worker.
+# Billing is intentionally disabled; add the Stripe webhook service only
+# when subscriptions are ready to launch. Secrets are never committed here.
 
 services:
   - type: web
@@ -43,30 +44,3 @@ services:
         sync: false
       - key: AI_ORGANIZATION_SEMANTIC_AUDIT
         value: "1"
-
-  - type: web
-    name: ai-command-center-webhook
-    runtime: docker
-    plan: starter
-    region: frankfurt
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
-    dockerCommand: uvicorn api.billing_webhook_app:app --host 0.0.0.0 --port 10000
-    healthCheckPath: /health/live
-    envVars:
-      - key: PORT
-        value: "10000"
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
-      - key: STRIPE_PRICE_STARTER
-        sync: false
-      - key: STRIPE_PRICE_PRO
-        sync: false
-      - key: STRIPE_PRICE_BUSINESS
-        sync: false
