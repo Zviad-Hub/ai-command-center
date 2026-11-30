@@ -3,8 +3,8 @@ name: Apply Supabase migrations
 on:
   workflow_dispatch:
     inputs:
-      confirm_apply:
-        description: "I confirm applying pending SQL migrations to the Supabase project"
+      apply_migrations:
+        description: "Apply pending SQL migrations after reviewing the preview"
         required: true
         type: boolean
         default: false
@@ -19,7 +19,6 @@ concurrency:
 jobs:
   migrate:
     name: Apply pending database migrations
-    if: ${{ inputs.confirm_apply == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -45,7 +44,8 @@ jobs:
       - name: Link Supabase project
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
-      - name: Baseline migration 0001 only if it is not already recorded
+      - name: Baseline migration 0001 only when applying migrations
+        if: ${{ inputs.apply_migrations == true }}
         shell: bash
         run: |
           set -euo pipefail
@@ -68,6 +68,7 @@ jobs:
         run: supabase db push --remote --dry-run
 
       - name: Apply pending migrations
+        if: ${{ inputs.apply_migrations == true }}
         run: supabase db push --remote --yes
 
       - name: Verify migration history
