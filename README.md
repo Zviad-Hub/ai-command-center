@@ -18,6 +18,7 @@
 - [Safety and approval rules](#safety-and-approval-rules)
 - [Troubleshooting](#troubleshooting)
 - [Development status](#development-status)
+- [Hosted deployment](DEPLOYMENT.md)
 
 ## How the organization works
 
