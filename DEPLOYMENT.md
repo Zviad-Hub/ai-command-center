@@ -8,7 +8,7 @@ This guide deploys the first hosted version using Render + Supabase.
 - **Background worker** — claims queued tasks from Supabase and runs the AI departments.
 - **Supabase** — authentication, PostgreSQL, row-level security, durable task queue and usage ledger.
 
-Stripe is intentionally not deployed yet. The application keeps billing disabled (BILLING_WEBHOOK_ENABLED=false) until subscription checkout and webhook handling are ready.
+Stripe is intentionally not deployed yet. The application keeps billing disabled (BILLING_WEBHOOK_ENABLED=false) until subscription checkout and webhook handling are ready. The optional AI semantic-audit pass is also disabled initially to avoid one extra provider request per task.
 
 ## Expected starting infrastructure cost
 
@@ -58,7 +58,7 @@ Email confirmation should remain enabled for public registration. Before invitin
 - SUPABASE_URL — same Supabase project URL.
 - SUPABASE_SERVICE_ROLE_KEY — Supabase service_role key.
 - GROQ_API_KEY — Groq API key used by the AI provider.
-- TAVILY_API_KEY — Tavily API key for research features.
+- TAVILY_API_KEY — optional; leave blank initially if you do not have a Tavily key. Add it later to enable research features.
 
 Never paste any of these values into GitHub files, issue comments, screenshots, or ChatGPT. Enter them only in the matching Render environment-variable fields. Do not reuse the service_role key in the API service.
 
