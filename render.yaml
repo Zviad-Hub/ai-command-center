@@ -40,7 +40,9 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
+      # Optional: add a Tavily key later to enable research integrations.
       - key: TAVILY_API_KEY
-        sync: false
+        value: ""
+      # Keep the extra semantic-audit provider call disabled to control costs.
       - key: AI_ORGANIZATION_SEMANTIC_AUDIT
-        value: "1"
+        value: "0"
