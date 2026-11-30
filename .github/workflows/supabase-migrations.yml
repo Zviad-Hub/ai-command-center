@@ -1,13 +1,16 @@
-name: Apply Supabase migrations
+name: Supabase migration preview and apply
 
 on:
   workflow_dispatch:
     inputs:
-      apply_migrations:
-        description: "Apply pending SQL migrations after reviewing the preview"
+      mode:
+        description: "Preview only, or apply after reviewing the preview"
         required: true
-        type: boolean
-        default: false
+        type: choice
+        options:
+          - preview
+          - apply
+        default: preview
 
 permissions:
   contents: read
@@ -17,14 +20,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  migrate:
-    name: Apply pending database migrations
+  preview:
+    name: Preview pending database migrations (read-only)
+    if: ${{ inputs.mode == 'preview' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      SUPABASE_PROJECT_REF: bcwipgtfcqlgulzptgoj
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -34,42 +36,69 @@ jobs:
         with:
           version: 3.4.0
 
-      - name: Validate required secrets
+      - name: Validate IPv4 session-pooler connection string
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Missing SUPABASE_ACCESS_TOKEN repository secret"; exit 1; }
-          test -n "$SUPABASE_DB_PASSWORD" || { echo "::error::Missing SUPABASE_DB_PASSWORD repository secret"; exit 1; }
+          test -n "$SUPABASE_DB_URL" || { echo "::error::Missing SUPABASE_DB_URL repository secret (use the Supabase Session pooler URI)"; exit 1; }
+          case "$SUPABASE_DB_URL" in
+            postgresql://*|postgres://*) ;;
+            *) echo "::error::SUPABASE_DB_URL must be a PostgreSQL connection URI"; exit 1 ;;
+          esac
 
-      - name: Link Supabase project
-        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: Inspect migration history
+        run: supabase migration list --db-url "$SUPABASE_DB_URL"
 
-      - name: Baseline migration 0001 only when applying migrations
-        if: ${{ inputs.apply_migrations == true }}
+      - name: Preview pending migrations without applying
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --dry-run
+
+  apply:
+    name: Apply migrations after explicit selection
+    if: ${{ inputs.mode == 'apply' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+
+      - name: Validate IPv4 session-pooler connection string
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL" || { echo "::error::Missing SUPABASE_DB_URL repository secret (use the Supabase Session pooler URI)"; exit 1; }
+          case "$SUPABASE_DB_URL" in
+            postgresql://*|postgres://*) ;;
+            *) echo "::error::SUPABASE_DB_URL must be a PostgreSQL connection URI"; exit 1 ;;
+          esac
+
+      - name: Record the already-executed 0001 baseline
         shell: bash
         run: |
           set -euo pipefail
           status_file="$(mktemp)"
-          if supabase migration list --remote >"$status_file" 2>&1; then
+          if supabase migration list --db-url "$SUPABASE_DB_URL" >"$status_file" 2>&1; then
             cat "$status_file"
             if awk -F'│' '$2 ~ /^[[:space:]]*0001[[:space:]]*$/ { found=1 } END { exit !found }' "$status_file"; then
               echo "Migration 0001 is already recorded as applied; leaving it untouched."
             else
-              echo "Migration 0001 was run manually but is not in Supabase migration history."
-              supabase migration repair 0001 --status applied --remote --yes
+              echo "Recording migration 0001, which was previously executed manually."
+              supabase migration repair 0001 --status applied --db-url "$SUPABASE_DB_URL" --yes
             fi
           else
             cat "$status_file"
-            echo "Remote migration history is not initialized; recording the already-executed 0001 baseline."
-            supabase migration repair 0001 --status applied --remote --yes
+            echo "::error::Could not inspect remote migration history; refusing to alter it."
+            exit 1
           fi
 
-      - name: Preview pending migrations
-        run: supabase db push --remote --dry-run
-
       - name: Apply pending migrations
-        if: ${{ inputs.apply_migrations == true }}
-        run: supabase db push --remote --yes
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --yes
 
       - name: Verify migration history
-        run: supabase migration list --remote
+        run: supabase migration list --db-url "$SUPABASE_DB_URL"
