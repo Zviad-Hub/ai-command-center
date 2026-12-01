@@ -12,6 +12,7 @@ from api.auth import AuthenticatedUser, require_authenticated_user
 from api.auth_routes import router as auth_router
 from api.billing import router as billing_router
 from api.organizations import router as organizations_router
+from api.preferences import router as preferences_router
 from api.tasks import router as tasks_router
 
 
@@ -56,6 +57,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(auth_router)
 app.include_router(billing_router)
 app.include_router(organizations_router)
+app.include_router(preferences_router)
 app.include_router(tasks_router)
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
