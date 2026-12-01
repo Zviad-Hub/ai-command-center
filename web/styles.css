@@ -175,3 +175,17 @@ textarea { resize: vertical; min-height: 130px; line-height: 1.6; }
 
 .auth-forgot { align-self: flex-start; margin-top: 4px; }
 #password-reset-form { margin-top: 14px; }
+
+
+.preferences-panel { margin: 0 0 22px; padding: 24px 26px; }
+.preferences-panel .panel-heading { margin-bottom: 14px; }
+.preferences-panel .panel-heading p:last-child { margin-bottom: 0; }
+.preference-grid { max-width: 720px; margin: 12px 0 18px; }
+.notification-toggle { display: flex; align-items: center; gap: 9px; margin: 8px 0 14px; color: #c5d3e4; font-size: 12px; }
+.notification-toggle input { width: 16px; height: 16px; margin: 0; accent-color: #76aaff; }
+.preference-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.preference-actions .notice { margin: 0; }
+@media (max-width: 600px) {
+  .preferences-panel { padding: 20px; }
+  .preference-actions { align-items: flex-start; flex-direction: column; }
+}

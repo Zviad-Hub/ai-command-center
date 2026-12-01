@@ -12,6 +12,7 @@
     loadingTasks: false,
     loadingUsage: false,
     loadingSubscription: false,
+    loadingPreferences: false,
     taskSubmissionKey: null,
     taskSubmissionFingerprint: null,
   };
@@ -204,6 +205,7 @@
     state.organizationId = selected ? selected.id : state.organizations[0].id;
     select.value = state.organizationId;
     await loadTasks();
+    await loadPreferences();
   }
 
   const departmentNames = {
@@ -314,6 +316,34 @@
       state.loadingTasks = false;
       void loadUsage(true);
       void loadSubscription(true);
+    }
+  }
+
+
+  async function loadPreferences() {
+    if (!state.organizationId || state.loadingPreferences) return;
+    const organizationId = state.organizationId;
+    state.loadingPreferences = true;
+    try {
+      const payload = await apiRequest(
+        `/v1/organizations/${encodeURIComponent(organizationId)}/preferences`
+      );
+      if (state.organizationId !== organizationId) return;
+      const selected = new Set(Array.isArray(payload.interested_departments) ? payload.interested_departments : []);
+      document.querySelectorAll('input[name="interest"]').forEach((input) => {
+        input.checked = selected.has(input.value);
+      });
+      $("notifications-enabled").checked = payload.notifications_enabled !== false;
+      showMessage($("preferences-message"), payload.configured
+        ? "შენახული ინტერესები ჩაიტვირთა."
+        : "ჯერ არ აგირჩევია ინტერესები. მონიშნე სასურველი დეპარტამენტები.");
+    } catch (error) {
+      showMessage($("preferences-message"), error.message, true);
+    } finally {
+      state.loadingPreferences = false;
+      if (state.organizationId && state.organizationId !== organizationId) {
+        void loadPreferences();
+      }
     }
   }
 
@@ -660,6 +690,36 @@
   $("organization-select").addEventListener("change", async (event) => {
     state.organizationId = event.target.value;
     await loadTasks();
+    await loadPreferences();
+  });
+
+  $("save-preferences").addEventListener("click", async () => {
+    if (!state.organizationId) return;
+    const button = $("save-preferences");
+    button.disabled = true;
+    showMessage($("preferences-message"), "");
+    const interestedDepartments = Array.from(
+      document.querySelectorAll('input[name="interest"]:checked')
+    ).map(input => input.value);
+    try {
+      await apiRequest(
+        `/v1/organizations/${encodeURIComponent(state.organizationId)}/preferences`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            interested_departments: interestedDepartments,
+            notifications_enabled: $("notifications-enabled").checked,
+          }),
+        }
+      );
+      showMessage($("preferences-message"), interestedDepartments.length
+        ? "ინტერესები შენახულია. მიიღებ მხოლოდ მონიშნული სფეროების ანგარიშებს."
+        : "შენახულია: დეპარტამენტები არ არის არჩეული, ამიტომ ყოველდღიური ანგარიშები არ მოვა.");
+    } catch (error) {
+      showMessage($("preferences-message"), error.message, true);
+    } finally {
+      button.disabled = false;
+    }
   });
 
   $("task-form").addEventListener("submit", async (event) => {
