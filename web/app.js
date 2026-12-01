@@ -636,32 +636,64 @@
     }
   });
 
+  function showPasswordResetForm() {
+    $("auth-title").textContent = "ახალი პაროლის დაყენება";
+    $("auth-description").textContent = "შეიყვანე ახალი პაროლი ანგარიშის აღსადგენად.";
+    $("auth-form").classList.add("hidden");
+    $("auth-switch").parentElement.classList.add("hidden");
+    $("forgot-password").classList.add("hidden");
+    $("password-reset-form").classList.remove("hidden");
+    $("reset-password").focus();
+  }
+
   async function handleAuthCallback() {
-    const params = new URLSearchParams(window.location.search);
-    const tokenHash = params.get("token_hash");
-    const type = params.get("type");
-    if (!tokenHash || !["recovery", "signup"].includes(type)) return;
+    const queryParams = new URLSearchParams(window.location.search);
+    const tokenHash = queryParams.get("token_hash");
+    const queryType = queryParams.get("type");
+    const fragmentParams = new URLSearchParams(window.location.hash.slice(1));
+    const fragmentType = fragmentParams.get("type");
+    const fragmentAccessToken = fragmentParams.get("access_token");
+    const fragmentRefreshToken = fragmentParams.get("refresh_token");
+
+    // Supabase may return either a PKCE token_hash in the query string or
+    // an implicit-flow session in the URL fragment.
+    if (
+      fragmentAccessToken
+      && fragmentRefreshToken
+      && ["recovery", "signup"].includes(fragmentType)
+    ) {
+      // Strip credentials from the address bar and browser history immediately.
+      window.history.replaceState({}, "", window.location.pathname);
+      const session = {
+        access_token: fragmentAccessToken,
+        refresh_token: fragmentRefreshToken,
+      };
+      if (fragmentType === "signup") {
+        await enterWorkspace(session);
+        showGlobal("ელფოსტა დადასტურდა. ანგარიში მზად არის.");
+        return;
+      }
+      setSession(session);
+      showPasswordResetForm();
+      return;
+    }
+
+    if (!tokenHash || !["recovery", "signup"].includes(queryType)) return;
 
     // Remove the one-time token from the address bar and browser history immediately.
-    window.history.replaceState({}, "", "/");
+    window.history.replaceState({}, "", window.location.pathname);
     try {
       const payload = await apiRequest("/v1/auth/verify", {
         method: "POST",
-        body: JSON.stringify({ token_hash: tokenHash, type }),
+        body: JSON.stringify({ token_hash: tokenHash, type: queryType }),
       });
-      if (type === "signup") {
+      if (queryType === "signup") {
         await enterWorkspace(payload.session);
         showGlobal("ელფოსტა დადასტურდა. ანგარიში მზად არის.");
         return;
       }
       setSession(payload.session);
-      $("auth-title").textContent = "ახალი პაროლის დაყენება";
-      $("auth-description").textContent = "შეიყვანე ახალი პაროლი ანგარიშის აღსადგენად.";
-      $("auth-form").classList.add("hidden");
-      $("auth-switch").parentElement.classList.add("hidden");
-      $("forgot-password").classList.add("hidden");
-      $("password-reset-form").classList.remove("hidden");
-      $("reset-password").focus();
+      showPasswordResetForm();
     } catch (error) {
       showMessage(authMessage, "ბმული ვადაგასულია ან უკვე გამოყენებულია. მოითხოვე ახალი ბმული.", true);
     }
