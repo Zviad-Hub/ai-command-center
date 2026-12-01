@@ -17,6 +17,8 @@
     taskSubmissionFingerprint: null,
   };
 
+  const SESSION_STORAGE_KEY = "ai-command-center-session";
+
   const $ = (id) => document.getElementById(id);
   const authPanel = $("auth-panel");
   const appPanel = $("app-panel");
@@ -36,11 +38,47 @@
   function setSession(session) {
     state.accessToken = session.access_token;
     state.refreshToken = session.refresh_token;
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+        access_token: state.accessToken,
+        refresh_token: state.refreshToken,
+      }));
+    } catch {
+      // Keep the in-memory session if browser storage is unavailable.
+    }
+  }
+
+  async function restoreSavedSession() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || "null");
+    } catch {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    }
+    if (!saved?.refresh_token) return false;
+
+    setSession(saved);
+    const refreshed = await refreshAccessToken();
+    if (!refreshed) {
+      clearSession();
+      showMessage(authMessage, "შენახული სესია ვადაგასულია. ხელახლა შედი სისტემაში.");
+      return false;
+    }
+    try {
+      await enterWorkspace({ access_token: state.accessToken, refresh_token: state.refreshToken });
+      showGlobal("სესია აღდგა — სისტემაში ხელახლა შესვლა არ გჭირდება.");
+      return true;
+    } catch {
+      clearSession();
+      showMessage(authMessage, "სესიის აღდგენა ვერ მოხერხდა. ხელახლა შედი სისტემაში.", true);
+      return false;
+    }
   }
 
   function clearSession() {
     state.accessToken = null;
     state.refreshToken = null;
+    try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch { /* storage unavailable */ }
     state.organizations = [];
     state.organizationId = null;
     stopPolling();
@@ -292,7 +330,7 @@
   }
 
   async function loadTasks(silent = false) {
-    if (!state.organizationId || state.loadingTasks) return;
+    if (!state.organizationId || state.loadingTasks) return false;
     state.loadingTasks = true;
     try {
       const payload = await apiRequest(
@@ -310,8 +348,10 @@
         for (const task of tasks) list.append(createTaskCard(task));
       }
       if (!silent) showGlobal("დავალებების სია განახლებულია.");
+      return true;
     } catch (error) {
       if (!silent) showGlobal(error.message, true);
+      return false;
     } finally {
       state.loadingTasks = false;
       void loadUsage(true);
@@ -797,7 +837,25 @@
     }
   });
 
-  $("refresh-tasks").addEventListener("click", () => loadTasks());
+  $("refresh-tasks").addEventListener("click", async () => {
+    const button = $("refresh-tasks");
+    if (button.disabled) return;
+    button.disabled = true;
+    const originalLabel = button.textContent;
+    button.textContent = "იტვირთება...";
+    showGlobal("მონაცემები ახლდება...");
+    try {
+      const tasksLoaded = await loadTasks(true);
+      if (!tasksLoaded) throw new Error("დავალებები ვერ განახლდა. სცადე ხელახლა.");
+      await Promise.all([loadPreferences(), loadUsage(false), loadSubscription(false)]);
+      showGlobal("დავალებები და სამუშაო სივრცის მონაცემები განახლებულია.");
+    } catch (error) {
+      showGlobal(error.message || "განახლება ვერ მოხერხდა. სცადე ხელახლა.", true);
+    } finally {
+      button.disabled = false;
+      button.textContent = originalLabel;
+    }
+  });
   $("refresh-usage").addEventListener("click", () => loadUsage(false));
   $("close-result").addEventListener("click", () => $("result-dialog").classList.add("hidden"));
   $("result-dialog").addEventListener("click", (event) => {
@@ -819,5 +877,8 @@
   }
 
   setAuthMode("login");
-  void handleAuthCallback();
+  void (async () => {
+    await handleAuthCallback();
+    if (!state.accessToken && !state.refreshToken) await restoreSavedSession();
+  })();
 })();
