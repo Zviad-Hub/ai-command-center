@@ -121,6 +121,33 @@ class TechnicalManagerTests(unittest.TestCase):
         self.assertFalse(result["execution_authorized"])
         self.assertTrue(result["requires_ceo_approval"])
 
+    @patch("technical_manager.ask_ai")
+    def test_department_name_pentester_does_not_trigger_security_fallback(self, ask_ai_mock):
+        ask_ai_mock.return_value = "not valid JSON"
+
+        result = run_technical_manager(
+            "შეასრულე შიდა ტექნიკური და სტრატეგიული აუდიტი. "
+            "შეაფასე Media, Tenders, Finance, Business, Pentester, Technical და Audit."
+        )
+
+        self.assertEqual(result["planning_method"], "SAFE_RULE_BASED_FALLBACK")
+        self.assertEqual(
+            [item["specialist"] for item in result["selected_specialists"]],
+            ["system_architect", "qa_engineer"],
+        )
+
+    @patch("technical_manager.ask_ai")
+    def test_explicit_pentest_task_still_selects_security_specialists(self, ask_ai_mock):
+        ask_ai_mock.return_value = "not valid JSON"
+
+        result = run_technical_manager("Perform a cybersecurity vulnerability assessment.")
+
+        self.assertEqual(result["planning_method"], "SAFE_RULE_BASED_FALLBACK")
+        self.assertEqual(
+            [item["specialist"] for item in result["selected_specialists"]],
+            ["security_engineer", "code_reviewer"],
+        )
+
     def test_rejects_empty_task_without_calling_ai(self):
         with patch("technical_manager.ask_ai") as ask_ai_mock:
             result = run_technical_manager("   ")
