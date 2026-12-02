@@ -147,6 +147,19 @@ ASSIGNED MISSION:
 ADDITIONAL CONTEXT:
 {bounded_text(context_text, 8500) if context_text else "No additional context provided."}
 
+EVIDENCE POLICY (MANDATORY):
+- Treat the CEO task as a request, not as proof that any named feature exists.
+- State a current capability only when it is directly supported by supplied source code,
+  configuration, logs, test output, or other explicit evidence in ADDITIONAL CONTEXT.
+- If no relevant artefact is supplied, say that the capability is "დაუდასტურებელი"
+  and that it cannot be verified from the available material.
+- Never infer that a department has a feature merely because its name or role is listed.
+- Never invent products, vendors, services, integrations, dashboards, APIs, tests,
+  deployments, or completed work (including Grafana, Prometheus, CRM, SIEM, or similar).
+- Keep recommendations clearly separate from observed current functionality.
+- If the task requests an audit of several departments but no department artefacts
+  are supplied, report the evidence gap for each department instead of guessing.
+
 INSTRUCTIONS:
 
 1. Analyze only your assigned technical responsibility.
