@@ -1,4 +1,5 @@
 import json
+import re
 
 from ai_brain import ask_ai
 from error_diagnostics import safe_error_code
@@ -118,7 +119,14 @@ def _safe_fallback_plan(task, reason):
             ("devops_engineer", "Review supplied deployment and infrastructure configuration only. Identify reliability, configuration, and rollback considerations; do not deploy or access external systems."),
             ("qa_engineer", "Prepare a pre-release verification and rollback test checklist based only on supplied deployment requirements. Do not run commands or tests."),
         ]
-    elif any(term in lowered for term in ("security", "vulnerability", "authentication", "authorization", "pentest")):
+    elif (
+        re.search(
+            r"\b(?:security|vulnerability(?: assessment)?|authentication|authorization|"
+            r"pentest|penetration testing|penetration test|cybersecurity)\b"
+            r"|კიბერუსაფრთხო|შეღწევადობის ტესტ",
+            lowered,
+        )
+    ):
         selected = [
             ("security_engineer", "Perform passive defensive analysis of supplied code, configuration, or architecture only. Do not scan, probe, connect to targets, generate exploits, or perform active testing."),
             ("code_reviewer", "Review supplied source material for security-relevant coding risks and recommend defensive fixes. Do not claim to inspect files that were not provided."),
