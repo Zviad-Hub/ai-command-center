@@ -5,6 +5,12 @@ on:
     # GitHub may delay scheduled runs. This is for preview/testing only.
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      run_worker:
+        description: "Actually process one queued task (leave unchecked to validate secrets only)"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,12 +35,33 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Validate worker secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          url = os.getenv("SUPABASE_URL", "").strip()
+          key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+          parsed = urlparse(url)
+          if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in ("", "/"):
+              raise SystemExit("Configuration error: add SUPABASE_URL as the HTTPS project URL in GitHub Actions secrets.")
+          if not key:
+              raise SystemExit("Configuration error: add SUPABASE_SERVICE_ROLE_KEY in GitHub Actions secrets. Use the server-side service_role/secret key; never expose it in the app or browser.")
+          print("Worker configuration preflight passed. Secret values were not displayed.")
+          PY
+
       - name: Install dependencies
+        if: ${{ github.event_name == 'schedule' || inputs.run_worker }}
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Process at most one queued task
+        if: ${{ github.event_name == 'schedule' || inputs.run_worker }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
