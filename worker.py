@@ -228,8 +228,10 @@ def process_one(queue: SupabaseQueueClient) -> bool:
     try:
         task = queue.claim_next()
     except Exception as exc:
+        # A failed queue RPC is not an empty queue. Raise so one-shot Actions
+        # runs fail visibly instead of reporting a false green success.
         logger.error("Could not claim a task; error_type=%s", type(exc).__name__)
-        return False
+        raise QueueServiceError("Could not claim a task from the queue.") from exc
     if task is None:
         return False
 
@@ -342,7 +344,15 @@ def run_worker(*, poll_seconds: float = 2.0, once: bool = False) -> None:
     logger.info("Task worker started.")
     try:
         while True:
-            found = process_one(queue)
+            try:
+                found = process_one(queue)
+            except QueueServiceError:
+                if once:
+                    raise
+                # A long-running worker should survive temporary queue outages,
+                # but a one-shot scheduled run must report the failure to Actions.
+                time.sleep(poll_seconds)
+                continue
             if once:
                 return
             if not found:
