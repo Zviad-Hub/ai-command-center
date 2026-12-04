@@ -552,17 +552,190 @@
     }
   }
 
+  const resultLabels = {
+    task: "დავალება", overall_status: "საერთო შეფასება", human_review_required: "ადამიანის საბოლოო გადახედვა საჭიროა",
+    analysis: "დირექტორის შეჯამება", departments: "ჩართული დეპარტამენტები", results: "დეპარტამენტების ანგარიშები",
+    department: "დეპარტამენტი", status: "სტატუსი", message: "შედეგი", report: "ანგარიში",
+    summary: "შეჯამება", findings: "აღმოჩენები", recommendations: "რეკომენდაციები", next_steps: "შემდეგი ნაბიჯები",
+    risks: "რისკები", limitations: "შეზღუდვები", warnings: "გაფრთხილებები", sources: "წყაროები",
+    final_decision: "საბოლოო გადაწყვეტილება", requires_ceo_approval: "დირექტორის თანხმობა საჭიროა",
+    publication_approved: "გამოქვეყნება დამტკიცებულია", execution_authorized: "შესრულება ნებადართულია",
+    execution_performed: "რეალური მოქმედება შესრულდა", quality_review_passed: "ხარისხის შემოწმება გავლილია",
+    organization_audit: "ორგანიზაციის აუდიტი", semantic_audit: "მოთხოვნასთან შესაბამისობის შემოწმება",
+    content_alignment_status: "შინაარსის შესაბამისობა", task_coverage: "დავალების დაფარვა",
+    missing_requirements: "გამოტოვებული მოთხოვნები", unsupported_claims: "დაუდასტურებელი მტკიცებები",
+    selected_specialists: "ჩართული სპეციალისტები", execution_plan: "შესრულების გეგმა",
+    testing_strategy: "ტესტირების გეგმა", final_deliverables: "საბოლოო შედეგები",
+    task_understanding: "დავალების გაგება", approval_reasons: "რატომ არის თანხმობა საჭირო",
+    department_checks: "დეპარტამენტების შემოწმება", issue_count: "აღმოჩენილი საკითხები",
+    issue_codes: "საკითხების კატეგორიები", total_checks: "შემოწმებების რაოდენობა",
+    passed_checks: "წარმატებული შემოწმებები", failed_checks: "ჩავარდნილი შემოწმებები",
+    status_reason: "სტატუსის განმარტება", evidence: "მტკიცებულებები", conclusion: "დასკვნა",
+    action_items: "სამოქმედო პუნქტები", deliverables: "მოსალოდნელი შედეგები",
+    manager: "ხელმძღვანელი", specialist: "სპეციალისტი", mission: "ამოცანა"
+  };
+  const hiddenResultKeys = new Set([
+    "id", "task_id", "created_at", "routing", "missions", "prompt", "system_prompt",
+    "raw_response", "provider_response", "prompt_tokens", "completion_tokens", "total_tokens",
+    "cost_usd", "error_type", "error_code", "failed_stage"
+  ]);
+  const departmentLabels = {
+    media: "მედია", tenders: "ტენდერები", finance: "ფინანსები",
+    business: "ბიზნესი", pentester: "პენტესტი", technical: "ტექნიკური", audit: "აუდიტი"
+  };
+  function resultLabel(key) {
+    return resultLabels[key] || String(key).replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
+  }
+  function resultText(value) {
+    if (typeof value === "boolean") return value ? "დიახ" : "არა";
+    if (value === null || value === undefined || value === "") return "მითითებული არ არის";
+    if (typeof value === "string") {
+      const normalized = value.toUpperCase();
+      const statuses = {
+        PASS: "წარმატებით გაიარა", PASSED: "წარმატებით გაიარა",
+        PASSED_WITH_LIMITATIONS: "გაიარა შეზღუდვებით", READY_FOR_HUMAN_REVIEW: "მზადაა ადამიანის გადახედვისთვის",
+        REVIEW_REQUIRED: "საჭიროა გადახედვა", NEEDS_REVISION: "საჭიროა შესწორება",
+        NOT_RUN: "არ შესრულებულა", UNAVAILABLE: "ხელმისაწვდომი არ არის",
+        ERROR: "შეცდომა", PLAN_CREATED: "გეგმა მომზადებულია",
+        CEO_APPROVAL_REQUIRED: "საჭიროა დირექტორის თანხმობა"
+      };
+      return statuses[normalized] || value;
+    }
+    return String(value);
+  }
+  function renderResultValue(parent, key, value, depth = 0) {
+    if (hiddenResultKeys.has(key) || value === null || value === undefined) return;
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      const line = document.createElement("p");
+      line.className = "result-line";
+      const label = document.createElement("strong");
+      label.textContent = resultLabel(key) + ": ";
+      line.append(label, document.createTextNode(resultText(value)));
+      parent.append(line);
+      return;
+    }
+    if (Array.isArray(value)) {
+      if (!value.length) return;
+      const group = document.createElement("div");
+      group.className = "result-group";
+      const heading = document.createElement("h4");
+      heading.textContent = resultLabel(key);
+      group.append(heading);
+      const list = document.createElement("ul");
+      for (const item of value) {
+        const li = document.createElement("li");
+        if (item && typeof item === "object") {
+          renderResultObject(li, item, depth + 1);
+        } else {
+          li.textContent = resultText(item);
+        }
+        list.append(li);
+      }
+      group.append(list);
+      parent.append(group);
+      return;
+    }
+    if (typeof value === "object") {
+      const group = document.createElement("section");
+      group.className = "result-group";
+      const heading = document.createElement("h4");
+      heading.textContent = resultLabel(key);
+      group.append(heading);
+      renderResultObject(group, value, depth + 1);
+      if (group.childElementCount > 1) parent.append(group);
+    }
+  }
+  function renderResultObject(parent, record, depth = 0) {
+    for (const [key, value] of Object.entries(record)) {
+      if (hiddenResultKeys.has(key)) continue;
+      if (key === "department" && typeof value === "string") {
+        const line = document.createElement("p");
+        line.className = "result-line";
+        line.textContent = "დეპარტამენტი: " + (departmentLabels[value] || value);
+        parent.append(line);
+      } else {
+        renderResultValue(parent, key, value, depth);
+      }
+    }
+  }
+  function renderHumanTaskResult(record) {
+    const container = $("result-content");
+    container.replaceChildren();
+    if (!record || typeof record !== "object") {
+      container.textContent = "შედეგის წაკითხვა ვერ მოხერხდა. სცადე მოგვიანებით.";
+      return;
+    }
+    const intro = document.createElement("p");
+    intro.className = "result-intro";
+    intro.textContent = "ქვემოთ მოცემულია გუნდის ანგარიში. საბოლოო გადაწყვეტილება და ნებისმიერი მნიშვნელოვანი მოქმედება შენს თანხმობას საჭიროებს.";
+    container.append(intro);
+    if (record.task) {
+      const task = document.createElement("section");
+      task.className = "result-section";
+      const title = document.createElement("h3");
+      title.textContent = "დავალება";
+      const body = document.createElement("p");
+      body.textContent = String(record.task);
+      task.append(title, body);
+      container.append(task);
+    }
+    if (record.routing && record.routing.analysis) {
+      const director = document.createElement("section");
+      director.className = "result-section";
+      const title = document.createElement("h3");
+      title.textContent = "დირექტორის შეჯამება";
+      const body = document.createElement("p");
+      body.textContent = String(record.routing.analysis);
+      director.append(title, body);
+      container.append(director);
+    }
+    if (Array.isArray(record.results)) {
+      const heading = document.createElement("h3");
+      heading.className = "result-main-heading";
+      heading.textContent = "დეპარტამენტების ანგარიშები";
+      container.append(heading);
+      for (const item of record.results) {
+        if (!item || typeof item !== "object") continue;
+        const section = document.createElement("section");
+        section.className = "result-section";
+        const title = document.createElement("h3");
+        const dep = departmentLabels[item.department] || item.department || "დეპარტამენტი";
+        title.textContent = dep;
+        section.append(title);
+        renderResultObject(section, item);
+        container.append(section);
+      }
+    }
+    for (const key of ["organization_audit", "semantic_audit", "agent_scorecard"]) {
+      if (record[key] && typeof record[key] === "object") {
+        const section = document.createElement("section");
+        section.className = "result-section";
+        const title = document.createElement("h3");
+        title.textContent = resultLabel(key);
+        section.append(title);
+        renderResultObject(section, record[key]);
+        container.append(section);
+      }
+    }
+    const decision = document.createElement("p");
+    decision.className = "result-final-note";
+    decision.textContent = record.human_review_required === true
+      ? "შენიშვნა: ანგარიში მომზადებულია, მაგრამ საბოლოო გადახედვა და საჭირო თანხმობა კვლავ ადამიანმა უნდა გასცეს."
+      : "ანგარიში მომზადებულია.";
+    container.append(decision);
+  }
   async function showTaskResult(taskId) {
     if (!state.organizationId) return;
     try {
       const payload = await apiRequest(
         `/v1/organizations/${encodeURIComponent(state.organizationId)}/tasks/${encodeURIComponent(taskId)}/result`
       );
-      $("result-title").textContent = payload.status === "failed" ? "დავალების შესრულება ვერ დასრულდა" : "შესრულების შედეგი";
-      const output = payload.status === "failed"
-        ? { status: payload.status, error_code: payload.error_code || "UNKNOWN_ERROR" }
-        : payload.result;
-      $("result-content").textContent = JSON.stringify(output, null, 2);
+      $("result-title").textContent = payload.status === "failed" ? "დავალების შესრულება ვერ დასრულდა" : "შესრულების ანგარიში";
+      if (payload.status === "failed") {
+        $("result-content").textContent = "დავალების შესრულებისას დაფიქსირდა შეცდომა. ტექნიკური კოდი: " + (payload.error_code || "უცნობია");
+      } else {
+        renderHumanTaskResult(payload.result);
+      }
       $("result-dialog").classList.remove("hidden");
     } catch (error) {
       showGlobal(error.message, true);
