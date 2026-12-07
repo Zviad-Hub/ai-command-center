@@ -24,6 +24,12 @@ set interested_departments = excluded.interested_departments,
     daily_reports_enabled = true;
 
 reset role;
+-- Exercise the same automatic Free-plan rollover used by normal task intake.
+update public.organization_subscriptions
+   set current_period_start = '2026-10-01 00:00:00+00',
+       current_period_end = '2026-11-01 00:00:00+00'
+ where organization_id = (select id from daily_test_org);
+
 grant select on public.organization_tasks to service_role;
 set role service_role;
 
@@ -66,4 +72,21 @@ end;
 $$;
 
 reset role;
+do $
+declare
+    period_start timestamptz;
+    period_end timestamptz;
+begin
+    select subscription.current_period_start, subscription.current_period_end
+      into period_start, period_end
+      from public.organization_subscriptions as subscription
+     where subscription.organization_id = (select id from daily_test_org);
+
+    if period_start <> '2026-12-07 04:00:00+00'::timestamptz
+       or period_end <= period_start then
+        raise exception 'expired Free plan was not rolled over by the daily scheduler';
+    end if;
+end;
+$;
+
 select 'tenant daily report scheduling checks passed' as result;
