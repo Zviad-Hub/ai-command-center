@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from director import route_task
+from director import create_missions, route_task
 from managers import get_manager
 from organization_quality import audit_organization_task
 from organization_semantic_auditor import run_semantic_alignment_audit
@@ -160,23 +160,10 @@ def submit_task(ceo_task, *, persist=True, requested_departments=None, allow_sys
             save_tasks(tasks)
         return record
 
-    # STEP 1: Director analyzes and routes the task.
-    routing = route_task(ceo_task)
-
-    if not isinstance(routing, dict):
-        raise ValueError("Director returned an invalid routing plan.")
-
-    departments = routing.get("departments", [])
-
-    if not isinstance(departments, list):
-        departments = []
-
-    departments = list(dict.fromkeys(
-        department
-        for department in departments
-        if department in VALID_DEPARTMENTS
-    ))
-
+    # STEP 1: Tenant queue jobs must execute exactly the departments stored
+    # in the customer's verified preferences. Do not ask the AI Director to
+    # infer departments from task wording: policy text can mention other
+    # departments (for example, "no finance actions") and cause false matches.
     if requested_departments is not None:
         if not isinstance(requested_departments, (list, tuple)):
             raise ValueError("Requested departments must be a list.")
@@ -186,11 +173,30 @@ def submit_task(ceo_task, *, persist=True, requested_departments=None, allow_sys
             raise ValueError("Requested departments must not contain duplicates.")
         if any(department not in VALID_DEPARTMENTS for department in requested_departments):
             raise ValueError("Requested departments contain an unsupported department.")
-        if requested_departments:
-            departments = list(requested_departments)
-
-    if not departments:
-        departments = ["technical"]
+        departments = list(requested_departments)
+        if not departments:
+            raise ValueError("At least one customer-selected department is required.")
+        routing = {
+            "analysis": "დეპარტამენტები აღებულია მომხმარებლის შენახული არჩევანიდან.",
+            "departments": departments,
+            "missions": create_missions(ceo_task, departments),
+            "requires_ceo_approval": True,
+            "routing_method": "CUSTOMER_SELECTION",
+        }
+    else:
+        # Interactive CEO tasks retain normal Director-based routing.
+        routing = route_task(ceo_task)
+        if not isinstance(routing, dict):
+            raise ValueError("Director returned an invalid routing plan.")
+        departments = routing.get("departments", [])
+        if not isinstance(departments, list):
+            departments = []
+        departments = list(dict.fromkeys(
+            department for department in departments
+            if department in VALID_DEPARTMENTS
+        ))
+        if not departments:
+            departments = ["technical"]
 
     missions = routing.get("missions", {})
     if not isinstance(missions, dict):
