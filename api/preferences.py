@@ -144,6 +144,7 @@ async def update_preferences(
     return {
         "interested_departments": row.get("interested_departments") or [],
         "notifications_enabled": bool(row.get("notifications_enabled", True)),
+        "daily_reports_enabled": bool(row.get("daily_reports_enabled", False)),
         "configured": True,
         "updated_at": row.get("updated_at"),
     }
