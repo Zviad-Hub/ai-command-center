@@ -201,6 +201,46 @@ class TaskManagerTests(unittest.TestCase):
         finance_manager.receive_task.assert_called_once()
         audit_manager.receive_task.assert_called_once()
 
+    def test_queued_daily_report_uses_only_customer_selected_departments(self):
+        tender_manager = Mock()
+        tender_manager.receive_task.return_value = {
+            "department": "tenders", "status": "REVIEW_REQUIRED"
+        }
+        with patch("task_manager.route_task") as director_mock, \
+             patch("task_manager.get_manager", return_value=tender_manager), \
+             patch("task_manager.audit_organization_task", return_value={
+                 "status": "REVIEW_REQUIRED", "department_checks": []
+             }), \
+             patch("task_manager.run_semantic_alignment_audit", return_value={
+                 "status": "UNAVAILABLE", "human_review_required": True
+             }), \
+             patch("task_manager.load_tasks"), patch("task_manager.save_tasks"):
+            record = submit_task(
+                "Daily tender report. Do not run finance or other departments.",
+                persist=False,
+                requested_departments=["tenders"],
+                allow_system_health_check=False,
+            )
+
+        director_mock.assert_not_called()
+        tender_manager.receive_task.assert_called_once()
+        self.assertEqual(record["departments"], ["tenders"])
+        self.assertEqual(
+            [result["department"] for result in record["results"]],
+            ["tenders"],
+        )
+
+    def test_queued_task_rejects_empty_customer_department_selection(self):
+        with patch("task_manager.route_task") as director_mock:
+            with self.assertRaisesRegex(ValueError, "At least one customer-selected"):
+                submit_task(
+                    "Daily report",
+                    persist=False,
+                    requested_departments=[],
+                    allow_system_health_check=False,
+                )
+        director_mock.assert_not_called()
+
     def test_worker_execution_can_skip_local_file_persistence(self):
         route_plan = {
             "departments": ["technical"],
