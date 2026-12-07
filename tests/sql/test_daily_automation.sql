@@ -2,7 +2,10 @@
 
 reset role;
 create temporary table daily_test_org (id uuid);
-grant select, insert on daily_test_org to authenticated;
+grant select, insert on daily_test_org to authenticated, service_role;
+insert into auth.users (id) values
+    ('44444444-4444-4444-8444-444444444444')
+on conflict (id) do nothing;
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444444', false);
