@@ -138,13 +138,18 @@ class WorkerTests(unittest.TestCase):
         self.assertIn(self.claim["organization_id"], seen["body"])
         self.assertIn(self.task_id, seen["body"])
 
-    def test_pipeline_failure_is_recorded_with_safe_error_code(self):
+    def test_pipeline_failure_logs_safe_location_without_exception_message(self):
         queue = Mock()
         queue.claim_next.return_value = self.claim
         queue.finish.return_value = "queued"
-        with patch("worker.submit_task", side_effect=RuntimeError("private provider detail")):
-            self.assertTrue(process_one(queue))
+        with self.assertLogs("ai_command_center.worker", level="ERROR") as captured:
+            with patch("worker.submit_task", side_effect=RuntimeError("private provider detail")):
+                self.assertTrue(process_one(queue))
 
+        output = "\\n".join(captured.output)
+        self.assertIn("error_type=RuntimeError", output)
+        self.assertIn("test_worker.py:", output)
+        self.assertNotIn("private provider detail", output)
         queue.finish.assert_called_once_with(
             self.task_id,
             self.claim_token,
