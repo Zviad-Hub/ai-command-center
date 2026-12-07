@@ -160,6 +160,34 @@ Rules:
   matching tenders exist.
 - The final report must include an OPPORTUNITY REGISTER, CATEGORY COVERAGE,
   SOURCE VERIFICATION and CEO APPROVAL BOUNDARY sections.
+- Write the customer-facing report in clear Georgian prose, not raw JSON,
+  provider traces, or a generic narrative without concrete records.
+- In OPPORTUNITY REGISTER, show one clearly separated record per verified
+  active tender using this exact field order:
+  1) ტენდერის დასახელება
+  2) სატენდერო ნომერი
+  3) შემსყიდველი ორგანიზაცია
+  4) სავარაუდო ღირებულება (₾)
+  5) განაცხადის მიღების ბოლო ვადა
+  6) მიმდინარე სტატუსი
+  7) CPV კოდი
+  8) ოფიციალური განცხადების პირდაპირი ბმული
+  9) დამატებითი კატალოგის წყარო (if used)
+- Do not place an item in the verified opportunity register unless ALL fields
+  above are supported by the supplied candidate/notice evidence, the official
+  notice URL is on tenders.procurement.gov.ge, status is explicitly open or
+  announced, and the submission deadline is later than the current date.
+  If a time is provided, preserve it and use Georgia local time.
+- Put incomplete candidates in a separate NOT VERIFIED / INCOMPLETE section,
+  listing exactly which fields are missing. Never mix them with verified
+  opportunities and never invent a tender number, price, buyer or date.
+- CATEGORY COVERAGE must show each of the four requested categories
+  independently, with search status, candidate count, verified count, and
+  a concise reason for any access/data gap. A search failure is not evidence
+  that no tenders exist.
+- If zero tenders pass verification, say plainly that no fully verified
+  opportunities were found in that run; do not manufacture a result to fill
+  the table. The report must still show all four category outcomes.
 - If the actual tender notice or attachments were not supplied, say so
   prominently and do not claim that a specific tender was fully analyzed.
 - In that case, make the DEADLINES section begin with this exact standalone line:
