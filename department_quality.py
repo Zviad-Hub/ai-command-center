@@ -37,16 +37,24 @@ ROLE_REQUIREMENTS = {
     },
     "tenders": {
         "eligibility_analyst": (
-            ("eligibility", "criteria", "official tender", "requirements"),
-            ("not provided", "cannot confirm", "evidence", "verification", "unknown"),
+            ("eligibility", "criteria", "official tender", "requirements",
+             "შესაბამისობა", "კრიტერიუმ", "ოფიციალური ტენდერ", "მოთხოვნ"),
+            ("not provided", "cannot confirm", "evidence", "verification", "unknown",
+             "არ არის მოწოდებული", "ვერ დასტურდება", "მტკიცებულ", "გადამოწმ", "უცნობია",
+             "არ არის წარმოდგენილი"),
         ),
         "compliance_document_analyst": (
-            ("compliance", "document", "checklist", "requirement", "registration"),
-            ("missing", "unclear", "not provided", "met", "validity", "evidence"),
+            ("compliance", "document", "checklist", "requirement", "registration",
+             "შესაბამისობა", "დოკუმენტ", "ჩამონათვალ", "მოთხოვნ", "რეგისტრაცი"),
+            ("missing", "unclear", "not provided", "met", "validity", "evidence",
+             "აკლია", "არ არის", "გაურკვევ", "ვერ დასტურდება", "მტკიცებულ",
+             "მოქმედების ვადა", "ვალიდურ", "დადასტურ"),
         ),
         "pricing_risk_analyst": (
-            ("pricing", "price", "cost", "quantity", "financial"),
-            ("risk", "assumption", "missing", "uncertainty", "sensitivity"),
+            ("pricing", "price", "cost", "quantity", "financial",
+             "ფას", "ღირებულ", "ხარჯ", "რაოდენ", "ფინანს"),
+            ("risk", "assumption", "missing", "uncertainty", "sensitivity",
+             "რისკ", "ვარაუდ", "აკლია", "გაურკვევ", "უცნობ", "მგრძნობელ"),
         ),
     },
 }
