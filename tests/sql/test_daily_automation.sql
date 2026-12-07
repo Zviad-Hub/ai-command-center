@@ -24,6 +24,7 @@ set interested_departments = excluded.interested_departments,
     daily_reports_enabled = true;
 
 reset role;
+grant select on public.organization_tasks to service_role;
 set role service_role;
 
 do $$
