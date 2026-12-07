@@ -1,0 +1,47 @@
+import unittest
+from unittest.mock import patch
+
+from department_quality import validate_specialist_reports
+from research_agent import build_tender_queries
+
+
+class TenderQualityAndResearchTests(unittest.TestCase):
+
+    def test_georgian_specialist_evidence_phrases_pass_role_contract(self):
+        reports = {
+            "eligibility_analyst": (
+                "შესაბამისობის კრიტერიუმები: ოფიციალური სატენდერო განცხადება "
+                "არ არის წარმოდგენილი; მოთხოვნები ვერ დასტურდება. "
+                "მტკიცებულება და გადამოწმება საჭიროა."
+            ),
+            "compliance_document_analyst": (
+                "დოკუმენტების ჩამონათვალი და მოთხოვნები: დოკუმენტები არ არის "
+                "მოწოდებული; მოქმედების ვადა გაურკვეველია; მტკიცებულება აკლია."
+            ),
+            "pricing_risk_analyst": (
+                "ფასისა და ღირებულების ანალიზი ვერ სრულდება; რაოდენობა და "
+                "ხარჯები არ არის მოწოდებული. რისკი, ვარაუდი და გაურკვევლობა."
+            ),
+        }
+        result = validate_specialist_reports("tenders", reports)
+        self.assertEqual(result["status"], "PASS", result["issues"])
+
+    def test_tender_queries_cover_all_four_requested_categories(self):
+        queries = build_tender_queries(
+            "მოძებნე საკვები, ტრანსპორტი, აკუმულატორები და საქონელი."
+        )
+        self.assertEqual(
+            [item["category"] for item in queries],
+            [
+                "food_and_catering",
+                "transport_services",
+                "accumulators_and_batteries",
+                "general_goods_for_resale",
+            ],
+        )
+        self.assertTrue(all("site:tenders.procurement.gov.ge" in item["query"] for item in queries))
+        self.assertTrue(all("სავარაუდო ღირებულება" in item["query"] for item in queries))
+
+
+if __name__ == "__main__":
+    unittest.main()
