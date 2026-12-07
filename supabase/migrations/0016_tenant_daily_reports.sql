@@ -101,8 +101,7 @@ begin
          where subscription.organization_id = preference_row.organization_id
          for update;
 
-        if not found or subscription_row.status not in ('active', 'trialing')
-           or subscription_row.current_period_end <= p_run_at then
+        if not found or subscription_row.status not in ('active', 'trialing') then
             organization_id := preference_row.organization_id;
             user_id := preference_row.user_id;
             task_id := null;
@@ -135,6 +134,16 @@ begin
                    updated_at = p_run_at
              where organization_id = preference_row.organization_id
             returning * into subscription_row;
+        end if;
+
+        if subscription_row.current_period_end <= p_run_at then
+            organization_id := preference_row.organization_id;
+            user_id := preference_row.user_id;
+            task_id := null;
+            outcome := 'SUBSCRIPTION_INACTIVE';
+            requested_departments := selected_departments;
+            return next;
+            continue;
         end if;
 
         select count(*) into tasks_used
