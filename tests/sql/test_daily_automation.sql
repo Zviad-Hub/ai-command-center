@@ -72,8 +72,7 @@ end;
 $$;
 
 reset role;
-do $
-declare
+do $$declare
     period_start timestamptz;
     period_end timestamptz;
 begin
@@ -87,6 +86,6 @@ begin
         raise exception 'expired Free plan was not rolled over by the daily scheduler';
     end if;
 end;
-$;
+$$;
 
 select 'tenant daily report scheduling checks passed' as result;
