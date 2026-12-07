@@ -128,12 +128,12 @@ begin
         -- Match the existing task-intake behavior: free plans roll over on first use.
         if subscription_row.plan_code = 'free'
            and subscription_row.current_period_end <= p_run_at then
-            update public.organization_subscriptions
+            update public.organization_subscriptions as subscription
                set current_period_start = p_run_at,
                    current_period_end = p_run_at + interval '1 month',
                    updated_at = p_run_at
-             where organization_id = preference_row.organization_id
-            returning * into subscription_row;
+             where subscription.organization_id = preference_row.organization_id
+            returning subscription.* into subscription_row;
         end if;
 
         if subscription_row.current_period_end <= p_run_at then
