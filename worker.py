@@ -151,6 +151,18 @@ class SupabaseQueueClient:
             raise QueueServiceError("Queue returned an invalid completion response.")
         return response
 
+    def enqueue_daily_reports(self, run_at: str) -> list[dict[str, Any]]:
+        """Enqueue one quota-checked daily report for each opted-in tenant member."""
+        rows = self._rpc(
+            "enqueue_daily_organization_reports",
+            {"p_run_at": run_at},
+        )
+        if rows is None:
+            return []
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise QueueServiceError("Daily scheduler returned an invalid response.")
+        return rows
+
     def record_usage(self, organization_id: str, task_id: str,
                      events: list[dict[str, Any]]) -> int:
         """Persist provider-reported usage before a task is marked complete."""
