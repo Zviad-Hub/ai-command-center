@@ -425,3 +425,184 @@ def run_research(task, script=None):
             "source_count": 0,
             "sources": []
         }
+
+
+# ==================================================
+# PROCUREMENT-SPECIFIC RESEARCH
+# ==================================================
+
+TENDER_SEARCH_CATEGORIES = (
+    (
+        "food_and_catering",
+        'site:tenders.procurement.gov.ge ("საკვები პროდუქტები" OR "კვების მომსახურება" OR "კვებით მომსახურება")',
+    ),
+    (
+        "transport_services",
+        'site:tenders.procurement.gov.ge ("სატრანსპორტო მომსახურება" OR "ტრანსპორტირების მომსახურება" OR "მგზავრთა გადაყვანა")',
+    ),
+    (
+        "accumulators_and_batteries",
+        'site:tenders.procurement.gov.ge ("აკუმულატორი" OR "აკუმულატორები" OR "ელემენტები" OR "ბატარეები")',
+    ),
+    (
+        "general_goods_for_resale",
+        'site:tenders.procurement.gov.ge ("საქონლის მიწოდება" OR "სხვადასხვა საქონელი" OR "სასაქონლო პროდუქცია")',
+    ),
+)
+
+
+def build_tender_queries(task):
+    """Build four independent, category-specific queries for the official portal."""
+    task_text = str(task or "").strip()
+    if not task_text:
+        raise ValueError("Tender research task is empty.")
+    return [
+        {
+            "category": category,
+            "query": (
+                f'{query} ("განცხადების ნომერი" OR "სავარაუდო ღირებულება" '
+                f'OR "წინადადებების მიღების დასრულების თარიღი")'
+            ),
+        }
+        for category, query in TENDER_SEARCH_CATEGORIES
+    ]
+
+
+def run_tender_research(task):
+    """Search the official Georgian e-procurement domain separately by target category.
+
+    Results remain unverified research candidates. The downstream tender manager
+    must reject portal landing pages, regulations and incomplete notice records.
+    """
+    api_key = os.getenv("TAVILY_API_KEY")
+    if not api_key:
+        return {
+            "status": "NOT_CONFIGURED",
+            "original_ceo_topic": str(task or ""),
+            "source_count": 0,
+            "sources": [],
+            "category_coverage": {
+                category: {"query_run": False, "source_count": 0}
+                for category, _ in TENDER_SEARCH_CATEGORIES
+            },
+            "warning": "TAVILY_API_KEY is missing; no procurement research was performed.",
+        }
+
+    try:
+        queries = build_tender_queries(task)
+    except ValueError:
+        return {
+            "status": "ERROR",
+            "original_ceo_topic": str(task or ""),
+            "source_count": 0,
+            "sources": [],
+            "warning": "Tender research task is empty or invalid.",
+        }
+
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    sources = []
+    seen_urls = set()
+    coverage = {}
+
+    for item in queries:
+        category = item["category"]
+        query = item["query"]
+        coverage[category] = {
+            "query_run": False,
+            "source_count": 0,
+        }
+        try:
+            response = requests.post(
+                TAVILY_URL,
+                headers=headers,
+                json={
+                    "query": query,
+                    "search_depth": "advanced",
+                    "topic": "general",
+                    "max_results": 5,
+                    "include_answer": False,
+                    "include_raw_content": "markdown",
+                    "include_domains": ["tenders.procurement.gov.ge"],
+                },
+                timeout=REQUEST_TIMEOUT,
+            )
+            response.raise_for_status()
+            data = response.json()
+            results = data.get("results", [])
+            if not isinstance(results, list):
+                continue
+            coverage[category]["query_run"] = True
+
+            for result in results:
+                if not isinstance(result, dict):
+                    continue
+                url = str(result.get("url") or "").strip()
+                parsed = urlparse(url)
+                if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                    continue
+                normalized_url = url.rstrip("/").lower()
+                if normalized_url in seen_urls:
+                    continue
+                content, content_type = extract_source_content(result)
+                if not content:
+                    continue
+                seen_urls.add(normalized_url)
+                sources.append({
+                    "title": str(result.get("title") or "")[:300],
+                    "url": url,
+                    "domain": get_domain(url),
+                    "content": content,
+                    "content_type": content_type,
+                    "score": result.get("score", 0),
+                    "category": category,
+                    "search_query": query,
+                    "preferred_domain_candidate": (
+                        get_domain(url) == "tenders.procurement.gov.ge"
+                        or get_domain(url).endswith(".tenders.procurement.gov.ge")
+                    ),
+                    "verification_status": "NOT_VERIFIED",
+                    "url_verification_status": "NOT_INDEPENDENTLY_VERIFIED",
+                })
+                coverage[category]["source_count"] += 1
+        except requests.exceptions.RequestException:
+            # Continue other categories; the final report must disclose gaps.
+            continue
+        except (ValueError, TypeError):
+            continue
+
+    official_sources = sum(
+        1 for source in sources
+        if source["domain"] == "tenders.procurement.gov.ge"
+        or source["domain"].endswith(".tenders.procurement.gov.ge")
+    )
+    full_pages = sum(
+        1 for source in sources
+        if source["content_type"] == "FULL_PAGE_EXTRACT"
+    )
+    snippets = sum(
+        1 for source in sources
+        if source["content_type"] == "SEARCH_RESULT_SNIPPET"
+    )
+
+    return {
+        "status": "COMPLETED" if sources else "NO_RESULTS",
+        "original_ceo_topic": str(task or ""),
+        "query": "Four separate official-portal searches by requested category.",
+        "source_count": len(sources),
+        "official_portal_source_count": official_sources,
+        "full_page_count": full_pages,
+        "snippet_count": snippets,
+        "category_coverage": coverage,
+        "sources": sources,
+        "warning": (
+            "These are unverified search candidates, not confirmed tender notices. "
+            "A portal landing page, regulation or search snippet is not an opportunity. "
+            "Confirm title, buyer, estimated value, future deadline, status and direct "
+            "official notice URL from the tender record before listing any opportunity. "
+            "A zero-result category means the search returned no usable source, not "
+            "that no matching tender exists."
+        ),
+    }
