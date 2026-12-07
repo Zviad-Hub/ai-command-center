@@ -25,6 +25,7 @@ Department = Literal[
 class UpdatePreferencesRequest(BaseModel):
     interested_departments: list[Department] = Field(default_factory=list, max_length=7)
     notifications_enabled: bool = True
+    daily_reports_enabled: bool = False
 
     @field_validator("interested_departments")
     @classmethod
@@ -93,7 +94,7 @@ async def get_preferences(
     rows = await _supabase(
         request, user, "GET", "/rest/v1/organization_member_preferences",
         params={
-            "select": "interested_departments,notifications_enabled,updated_at",
+            "select": "interested_departments,notifications_enabled,daily_reports_enabled,updated_at",
             "organization_id": f"eq.{organization_id}",
             "user_id": f"eq.{user.id}",
             "limit": "1",
@@ -105,12 +106,14 @@ async def get_preferences(
         return {
             "interested_departments": [],
             "notifications_enabled": True,
+            "daily_reports_enabled": False,
             "configured": False,
         }
     row = rows[0]
     return {
         "interested_departments": row.get("interested_departments") or [],
         "notifications_enabled": bool(row.get("notifications_enabled", True)),
+        "daily_reports_enabled": bool(row.get("daily_reports_enabled", False)),
         "configured": True,
         "updated_at": row.get("updated_at"),
     }
@@ -131,6 +134,7 @@ async def update_preferences(
             "user_id": user.id,
             "interested_departments": payload.interested_departments,
             "notifications_enabled": payload.notifications_enabled,
+            "daily_reports_enabled": payload.daily_reports_enabled,
         },
         prefer="resolution=merge-duplicates,return=representation",
     )
