@@ -334,6 +334,7 @@
         input.checked = selected.has(input.value);
       });
       $("notifications-enabled").checked = payload.notifications_enabled !== false;
+      $("daily-reports-enabled").checked = payload.daily_reports_enabled === true;
       showMessage($("preferences-message"), payload.configured
         ? "შენახული ინტერესები ჩაიტვირთა."
         : "ჯერ არ აგირჩევია ინტერესები. მონიშნე სასურველი დეპარტამენტები.");
@@ -914,12 +915,13 @@
           body: JSON.stringify({
             interested_departments: interestedDepartments,
             notifications_enabled: $("notifications-enabled").checked,
+            daily_reports_enabled: $("daily-reports-enabled").checked,
           }),
         }
       );
-      showMessage($("preferences-message"), interestedDepartments.length
-        ? "ინტერესები შენახულია. მიიღებ მხოლოდ მონიშნული სფეროების ანგარიშებს."
-        : "შენახულია: დეპარტამენტები არ არის არჩეული, ამიტომ ყოველდღიური ანგარიშები არ მოვა.");
+      showMessage($("preferences-message"), $("daily-reports-enabled").checked
+        ? "შენახულია. ყოველდღიური ანგარიშები გაეშვება მხოლოდ მონიშნულ დეპარტამენტებზე და დაექვემდებარება პაკეტის ლიმიტს."
+        : "ინტერესები შენახულია. ყოველდღიური ავტონომიური ანგარიშები გამორთულია.");
     } catch (error) {
       showMessage($("preferences-message"), error.message, true);
     } finally {
