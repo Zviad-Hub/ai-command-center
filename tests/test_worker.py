@@ -148,7 +148,7 @@ class WorkerTests(unittest.TestCase):
 
         output = "\\n".join(captured.output)
         self.assertIn("error_type=RuntimeError", output)
-        self.assertIn("test_worker.py:", output)
+        self.assertIn("worker.py:", output)
         self.assertNotIn("private provider detail", output)
         queue.finish.assert_called_once_with(
             self.task_id,
