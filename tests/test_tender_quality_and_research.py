@@ -26,6 +26,25 @@ class TenderQualityAndResearchTests(unittest.TestCase):
         result = validate_specialist_reports("tenders", reports)
         self.assertEqual(result["status"], "PASS", result["issues"])
 
+    def test_english_eligibility_report_can_state_missing_official_documents(self):
+        reports = {
+            "eligibility_analyst": (
+                "Tender Eligibility – Summary. Eligibility criteria cannot be confirmed "
+                "because no official tender documentation was provided. The supplied "
+                "items are unverified search snippets, not official evidence."
+            ),
+            "compliance_document_analyst": (
+                "Compliance document checklist: required documents are not provided; "
+                "validity is unclear and evidence is missing."
+            ),
+            "pricing_risk_analyst": (
+                "Pricing and cost review: financial risk and uncertainty remain because "
+                "quantities, costs and official pricing evidence are missing."
+            ),
+        }
+        result = validate_specialist_reports("tenders", reports)
+        self.assertEqual(result["status"], "PASS", result["issues"])
+
     def test_tender_queries_cover_all_four_requested_categories(self):
         queries = build_tender_queries(
             "მოძებნე საკვები, ტრანსპორტი, აკუმულატორები და საქონელი."

@@ -39,7 +39,7 @@ ROLE_REQUIREMENTS = {
         "eligibility_analyst": (
             ("eligibility", "criteria", "official tender", "requirements",
              "შესაბამისობა", "კრიტერიუმ", "ოფიციალური ტენდერ", "მოთხოვნ"),
-            ("not provided", "cannot confirm", "evidence", "verification", "unknown",
+            ("not provided", "cannot confirm", "cannot be confirmed", "cannot be verified", "evidence", "verification", "unknown",
              "არ არის მოწოდებული", "ვერ დასტურდება", "მტკიცებულ", "გადამოწმ", "უცნობია",
              "არ არის წარმოდგენილი"),
         ),
