@@ -39,7 +39,7 @@ class TenderQualityAndResearchTests(unittest.TestCase):
                 "general_goods_for_resale",
             ],
         )
-        self.assertTrue(all("site:tenders.procurement.gov.ge" in item["query"] for item in queries))
+        self.assertTrue(all("site:tendero.ge" in item["query"] and "site:tendermonitor.ge" in item["query"] and "site:tenders.procurement.gov.ge" in item["query"] for item in queries))\n        self.assertIn("CPV 15000000 15800000", queries[0]["query"])\n        self.assertIn("CPV 60100000 60120000", queries[1]["query"])\n        self.assertIn("CPV 31400000 31431000", queries[2]["query"])\n        self.assertIn("CPV 30000000 39000000 44000000", queries[3]["query"])
         self.assertTrue(all("სავარაუდო ღირებულება" in item["query"] for item in queries))
 
 
