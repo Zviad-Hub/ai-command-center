@@ -434,25 +434,33 @@ def run_research(task, script=None):
 TENDER_SEARCH_CATEGORIES = (
     (
         "food_and_catering",
-        'site:tenders.procurement.gov.ge ("საკვები პროდუქტები" OR "კვების მომსახურება" OR "კვებით მომსახურება")',
+        '("საკვები პროდუქტები" OR "კვების მომსახურება" OR "კვებით მომსახურება" OR "სასურსათო პროდუქტები") (site:tendero.ge OR site:tendermonitor.ge OR site:tenders.procurement.gov.ge) CPV 15000000 15800000',
     ),
     (
         "transport_services",
-        'site:tenders.procurement.gov.ge ("სატრანსპორტო მომსახურება" OR "ტრანსპორტირების მომსახურება" OR "მგზავრთა გადაყვანა")',
+        '("სატრანსპორტო მომსახურება" OR "ტრანსპორტირების მომსახურება" OR "მგზავრთა გადაყვანა" OR "ავტოსატრანსპორტო მომსახურება") (site:tendero.ge OR site:tendermonitor.ge OR site:tenders.procurement.gov.ge) CPV 60100000 60120000',
     ),
     (
         "accumulators_and_batteries",
-        'site:tenders.procurement.gov.ge ("აკუმულატორი" OR "აკუმულატორები" OR "ელემენტები" OR "ბატარეები")',
+        '("აკუმულატორი" OR "აკუმულატორები" OR "ელემენტები" OR "ბატარეები" OR "UPS") (site:tendero.ge OR site:tendermonitor.ge OR site:tenders.procurement.gov.ge) CPV 31400000 31431000',
     ),
     (
         "general_goods_for_resale",
-        'site:tenders.procurement.gov.ge ("საქონლის მიწოდება" OR "სხვადასხვა საქონელი" OR "სასაქონლო პროდუქცია")',
+        '("საქონლის მიწოდება" OR "სხვადასხვა საქონელი" OR "სასაქონლო პროდუქცია" OR "საოფისე საქონელი" OR "ინვენტარი") (site:tendero.ge OR site:tendermonitor.ge OR site:tenders.procurement.gov.ge) CPV 30000000 39000000 44000000',
     ),
 )
 
+# Aggregators are discovery indexes only. A candidate is never treated as an
+# official notice until it carries a direct procurement.gov.ge notice URL and
+# the tender manager verifies the notice fields and active submission window.
+TENDER_DISCOVERY_DOMAINS = [
+    "tendero.ge",
+    "tendermonitor.ge",
+    "tenders.procurement.gov.ge",
+]
 
 def build_tender_queries(task):
-    """Build four independent, category-specific queries for the official portal."""
+    """Build four independent category searches across procurement indexes and the official portal."""
     task_text = str(task or "").strip()
     if not task_text:
         raise ValueError("Tender research task is empty.")
@@ -469,9 +477,9 @@ def build_tender_queries(task):
 
 
 def run_tender_research(task):
-    """Search the official Georgian e-procurement domain separately by target category.
+    """Discover candidates from procurement indexes and the official domain separately by category.
 
-    Results remain unverified research candidates. The downstream tender manager
+    Aggregator pages are discovery evidence only, never official proof. The downstream tender manager
     must reject portal landing pages, regulations and incomplete notice records.
     """
     api_key = os.getenv("TAVILY_API_KEY")
@@ -522,10 +530,10 @@ def run_tender_research(task):
                     "query": query,
                     "search_depth": "advanced",
                     "topic": "general",
-                    "max_results": 5,
+                    "max_results": 8,
                     "include_answer": False,
                     "include_raw_content": "markdown",
-                    "include_domains": ["tenders.procurement.gov.ge"],
+                    "include_domains": TENDER_DISCOVERY_DOMAINS,
                 },
                 timeout=REQUEST_TIMEOUT,
             )
