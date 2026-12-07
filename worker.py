@@ -13,6 +13,7 @@ import os
 import re
 import threading
 import time
+import traceback
 from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
@@ -317,10 +318,19 @@ def process_one(queue: SupabaseQueueClient) -> bool:
                 reset_usage_context(usage_context_token)
                 usage_context_token = None
         # Do not log task contents, provider messages, or credentials.
+        # Log only code locations and exception class. Exception messages and
+        # source lines may contain customer text, provider payloads, or secrets.
+        frames = traceback.extract_tb(exc.__traceback__)
+        safe_frames = [
+            f"{os.path.basename(frame.filename)}:{frame.lineno}:{frame.name}"
+            for frame in frames[-8:]
+        ]
         logger.error(
-            "Task execution failed; task_id=%s error_type=%s",
+            "Task execution failed; task_id=%s error_type=%s failure_location=%s traceback_frames=%s",
             task_id,
             type(exc).__name__,
+            safe_frames[-1] if safe_frames else "unavailable",
+            " <- ".join(safe_frames) if safe_frames else "unavailable",
         )
         if claim_token is not None and task_id != "unknown":
             try:
