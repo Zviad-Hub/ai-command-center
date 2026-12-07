@@ -60,7 +60,7 @@ class SpecializedDepartmentTests(unittest.TestCase):
             "Eligibility criteria from the official tender: notice not provided; cannot confirm without evidence.",
             "Compliance document checklist: attachments are missing and validity is unclear; evidence not provided.",
             "Pricing and quantity assumptions are missing; financial risk and uncertainty cannot be assessed.",
-            "TENDER OVERVIEW\nELIGIBILITY\nMANDATORY DOCUMENTS\nDEADLINES\nEVALUATION CRITERIA\nCOMPLIANCE MATRIX\nRISKS AND GAPS\nQUESTIONS\nDRAFT RESPONSE PLAN\nMISSING MATERIAL\nDocuments to verify.",
+            "TENDER OVERVIEW\nOPPORTUNITY REGISTER\nCATEGORY COVERAGE\nSOURCE VERIFICATION\nELIGIBILITY\nMANDATORY DOCUMENTS\nDEADLINES\nEVALUATION CRITERIA\nCOMPLIANCE MATRIX\nRISKS AND GAPS\nQUESTIONS\nDRAFT RESPONSE PLAN\nMISSING MATERIAL\nCEO APPROVAL BOUNDARY\nDocuments to verify.",
             PASS_REVIEW
         ]
         research_mock.return_value = {
@@ -281,10 +281,11 @@ class SpecializedDepartmentTests(unittest.TestCase):
                     "PRICING ANALYST: Delivery pricing costs cannot be confirmed; financial risk and uncertainty remain due to missing data.",
                 ],
                 (
-                    "TENDER OVERVIEW\\nELIGIBILITY\\nMANDATORY DOCUMENTS\\n"
+                    "TENDER OVERVIEW\\nOPPORTUNITY REGISTER\\nCATEGORY COVERAGE\\n"
+                    "SOURCE VERIFICATION\\nELIGIBILITY\\nMANDATORY DOCUMENTS\\n"
                     "DEADLINES\\nEVALUATION CRITERIA\\nCOMPLIANCE MATRIX\\n"
                     "RISKS AND GAPS\\nQUESTIONS\\nDRAFT RESPONSE PLAN\\n"
-                    "MISSING MATERIAL\\n"
+                    "MISSING MATERIAL\\nCEO APPROVAL BOUNDARY\\n"
                     "No bid readiness conclusion is possible yet."
                 ),
             ),
