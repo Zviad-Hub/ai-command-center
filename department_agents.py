@@ -294,10 +294,11 @@ REQUIRED_REPORT_SECTIONS = {
         "kpis", "missing information"
     ),
     "tenders": (
-        "tender overview", "eligibility", "mandatory documents",
+        "tender overview", "opportunity register", "category coverage",
+        "source verification", "eligibility", "mandatory documents",
         "deadlines", "evaluation criteria", "compliance matrix",
         "risks and gaps", "questions", "draft response plan",
-        "missing material"
+        "missing material", "ceo approval boundary"
     ),
 }
 
@@ -391,6 +392,8 @@ def _format_research(research):
     lines = [
         f"Research status: {research.get('status', 'UNKNOWN')}",
         f"Research warning: {research.get('warning') or research.get('message') or 'None'}",
+        f"Official portal source count: {research.get('official_portal_source_count', 'NOT_RECORDED')}",
+        f"Category coverage: {research.get('category_coverage', {})}",
         "Candidate sources:"
     ]
 
@@ -399,7 +402,8 @@ def _format_research(research):
             continue
 
         lines.append(
-            f"{index}. {source.get('title', 'Untitled')} "
+            f"{index}. [{source.get('category', 'general')}] "
+            f"{source.get('title', 'Untitled')} "
             f"({source.get('domain', 'unknown domain')})\n"
             f"URL: {source.get('url', '')}\n"
             f"Content type: {source.get('content_type', 'unknown')}\n"
