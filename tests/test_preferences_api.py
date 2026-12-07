@@ -41,6 +41,27 @@ class DailyPreferencesApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()["daily_reports_enabled"])
 
+    def test_put_preferences_persists_explicit_daily_opt_out(self):
+        def handler(request):
+            return httpx.Response(201, json=[{
+                "interested_departments": ["finance"],
+                "notifications_enabled": True,
+                "daily_reports_enabled": False,
+                "updated_at": "2026-12-07T08:00:00+00:00",
+            }])
+
+        app.state.supabase_preferences_transport = httpx.MockTransport(handler)
+        response = self.client.put(
+            f"/v1/organizations/{ORG_ID}/preferences",
+            json={
+                "interested_departments": ["finance"],
+                "notifications_enabled": True,
+                "daily_reports_enabled": False,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["daily_reports_enabled"])
+
     def test_put_preferences_persists_explicit_daily_opt_in(self):
         seen = {}
 
