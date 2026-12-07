@@ -72,7 +72,8 @@ end;
 $$;
 
 reset role;
-do $$declare
+do $
+declare
     period_start timestamptz;
     period_end timestamptz;
 begin
